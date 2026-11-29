@@ -20,7 +20,7 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 /**
  * name: Watermark
  * description: Adds a text watermark (corner, centre or repeated across the photo) to this document or every open one.
- * version: 1.2.1
+ * version: 1.3.2
  * author: Senyi Labs
  */
 'use strict';
@@ -64,11 +64,75 @@ function fillIn(text, title) {
   return String(text).replace(/[{([]file[})\]]/gi, stem);
 }
 
-// The Affinity side of Watermark. tools/build.mjs puts src/watermark.js in front of this file, so place(), tiles(),
-// whole() and fillIn() are in scope. Adds the text to this document or to every open one, inside an invisible
-// page-sized frame named Watermark at the top of the layers: the frame clips repeated copies at the edges of the
-// photo, and it can be moved, edited or deleted like any other layer.
+// What the dialog starts with when nothing is remembered. Size and opacity are whole percentages, `anchor` is the
+// name of Affinity's SpatialAnchor value.
+const DEFAULTS = {
+  text: '© Your Name', colour: { r: 255, g: 255, b: 255, alpha: 255 }, size: 4, opacity: 60,
+  anchor: 'BottomRight', repeat: false, wholeOnly: true,
+};
 
+// The remembered settings from the saved file's text (or null when there is none), checked field by field so a
+// damaged or older file falls back to the defaults instead of breaking the dialog. `remembered` is false when there
+// was nothing to read, or the file says to forget.
+function readSettings(json) {
+  let saved = null;
+  try { saved = json ? JSON.parse(json) : null; } catch { saved = null; }
+  const ok = saved && typeof saved === 'object' && saved.remember === true;
+  const s = ok ? saved : {};
+  const num = (v, lo, hi, d) => (typeof v === 'number' && v >= lo && v <= hi ? v : d);
+  const byte = (v) => num(v, 0, 255, -1);
+  const c = s.colour || {};
+  const colour = [c.r, c.g, c.b, c.alpha].map(byte).includes(-1) ? DEFAULTS.colour
+    : { r: c.r, g: c.g, b: c.b, alpha: c.alpha };
+  return {
+    remembered: !!ok,
+    settings: {
+      text: typeof s.text === 'string' && s.text.trim() ? s.text : DEFAULTS.text,
+      colour,
+      size: num(s.size, 1, 30, DEFAULTS.size),
+      opacity: num(s.opacity, 5, 100, DEFAULTS.opacity),
+      anchor: typeof s.anchor === 'string' && /^[A-Za-z]+$/.test(s.anchor) ? s.anchor : DEFAULTS.anchor,
+      repeat: typeof s.repeat === 'boolean' ? s.repeat : DEFAULTS.repeat,
+      wholeOnly: typeof s.wholeOnly === 'boolean' ? s.wholeOnly : DEFAULTS.wholeOnly,
+    },
+  };
+}
+
+// The text to save: the settings to remember, or only a note to forget them when the switch was turned off.
+function writeSettings(settings, remember) {
+  return JSON.stringify(remember ? { remember: true, ...settings } : { remember: false }, null, 2) + '\n';
+}
+
+// Where the settings file may go, best first. `roots` are the folders allowed under Settings → Scripting (Affinity's
+// Environment.fileSystemRoots, which can be empty even when the Desktop works), `desktop` is the Desktop path. A folder
+// that is itself called "Affinity Scripts" (as other scripts use, e.g. Documents/Affinity Scripts) is used as it is;
+// any other allowed folder gets an "Affinity Scripts" folder inside it; the Desktop's comes last as the fallback.
+function settingsFolders(roots, desktop) {
+  const sep = (p) => (p.includes('\\') && !p.includes('/') ? '\\' : '/');
+  const trim = (p) => String(p || '').replace(/[\\/]+$/, '');
+  const inside = (p) => `${p}${sep(p)}Affinity Scripts`;
+  const isScripts = (p) => /(^|[\\/])Affinity Scripts$/i.test(p);
+  const desk = trim(desktop);
+  const all = [...(roots || [])].map(trim).filter(Boolean);
+  const out = [];
+  const add = (p) => { if (!out.some((q) => q.toLowerCase() === p.toLowerCase())) out.push(p); };
+  all.filter(isScripts).forEach(add);
+  all.filter((p) => !isScripts(p) && p.toLowerCase() !== desk.toLowerCase()).forEach((p) => add(inside(p)));
+  if (desk) add(inside(desk));
+  return out;
+}
+
+// The Affinity side of Watermark. tools/build.mjs puts src/watermark.js in front of this file, so place(), tiles(),
+// whole(), fillIn(), DEFAULTS, readSettings(), writeSettings() and settingsFolders() are in scope. Adds the text to
+// this document or to every open one, inside an invisible page-sized frame named Watermark at the top of the layers:
+// the frame clips repeated copies at the edges of the photo, and it can be moved, edited or deleted like any other layer.
+// "Remember these settings" keeps the dialog's choices in an "Affinity Scripts" folder: one the user allowed under
+// Settings → Scripting if there is one (Environment.fileSystemRoots), otherwise on the Desktop. Scripts can't ask for
+// more access themselves, and hidden (dot) files are refused.
+
+const { Application } = require('/application.js');
+const { Environment } = require('/environment.js');
+const { File, fs } = require('/fs.js');
 const { Document, SpatialAnchor } = require('/document.js');
 const { Dialog, DialogResult } = require('/dialog.js');
 const { AddChildNodesCommandBuilder, CompoundCommandBuilder, DocumentCommand } = require('/commands.js');
@@ -84,6 +148,56 @@ const { UnitType } = require('/units.js');
 
 const TITLE = 'Watermark';
 const pct = (v) => (v > 1 ? v / 100 : v); // whole percentages in Affinity 3.3; a fraction would mean an older build
+const SETTINGS_FILE = 'Watermark settings.json';
+const join = (dir, name) => `${dir}${dir.includes('\\') && !dir.includes('/') ? '\\' : '/'}${name}`;
+const oldSettingsPath = () => join(String(Application.userDesktopPath), SETTINGS_FILE); // 1.3.0 kept it loose on the Desktop
+
+function folders() {
+  let roots = [];
+  try { roots = [...Environment.fileSystemRoots]; } catch { /* no file access at all */ }
+  return settingsFolders(roots, String(Application.userDesktopPath));
+}
+
+// SpatialAnchor is Affinity's own enum: saved by name, compared by number.
+const anchorNumber = (a) => a?.value ?? a;
+const anchorName = (n) => SpatialAnchor.keys?.find((k) => anchorNumber(SpatialAnchor[k]) === n) ?? DEFAULTS.anchor;
+
+// The first settings file found, in the same order as saving uses, then the loose 1.3.0 file.
+function loadSettings() {
+  for (const path of [...folders().map((d) => join(d, SETTINGS_FILE)), oldSettingsPath()]) {
+    try {
+      return readSettings(File.readAll(path).toString());
+    } catch {
+      // no file there, or that folder isn't allowed
+    }
+  }
+  return readSettings(null);
+}
+
+// Saves in the first folder that takes it. Returns null when saved, or the reason the last folder refused.
+// The 1.3.0 file is removed once the new one is written.
+function saveSettings(text) {
+  let failed = null;
+  for (const dir of folders()) {
+    try {
+      fs.createDirectories(dir);
+      const f = File.create(join(dir, SETTINGS_FILE), 'wb');
+      f.writeString(text);
+      f.close();
+      failed = null;
+      break;
+    } catch (e) {
+      failed = e.message || String(e);
+    }
+  }
+  if (failed) return failed;
+  try {
+    if (fs.exists(oldSettingsPath())) fs.remove(oldSettingsPath());
+  } catch {
+    // leaving the old file behind is harmless
+  }
+  return null;
+}
 
 function textDefinition(doc, text, size, colour, font) {
   const sb = StoryBuilder.create();
@@ -144,32 +258,47 @@ function main() {
   const current = Document.current;
   if (!current) return alert('Open a photo first.');
   const others = [...Document.all].length - 1;
+  const { remembered, settings: s } = loadSettings();
 
   const dlg = Dialog.create(TITLE);
   const col = dlg.addColumn();
   const g = col.addGroup('Text');
-  const text = g.addTextBox('Text', '© Your Name');
+  const text = g.addTextBox('Text', s.text);
   g.addStaticText('', 'Type {file} to add each photo\'s file name, e.g. the camera\'s photo number.');
   const font = g.addFontPicker('Font');
-  const colour = g.addColourPicker('Colour', Colour.createRGBA8({ r: 255, g: 255, b: 255, alpha: 255 }));
-  const size = g.addUnitValueEditor('Size (of the photo width)', UnitType.Percentage, UnitType.Percentage, 4, 1, 30).setPrecision(1);
-  const opacity = g.addUnitValueEditor('Opacity', UnitType.Percentage, UnitType.Percentage, 60, 5, 100).setPrecision(0);
+  const colour = g.addColourPicker('Colour', Colour.createRGBA8(s.colour));
+  const size = g.addUnitValueEditor('Size (of the photo width)', UnitType.Percentage, UnitType.Percentage, s.size, 1, 30).setPrecision(1);
+  const opacity = g.addUnitValueEditor('Opacity', UnitType.Percentage, UnitType.Percentage, s.opacity, 5, 100).setPrecision(0);
   const p = col.addGroup('Placement');
-  const anchor = p.addSpatialAnchor('Position', SpatialAnchor.BottomRight);
-  const repeat = p.addSwitch('Repeat across the whole photo', false);
-  const wholeOnly = p.addSwitch('When repeating, only whole copies (none cut off at the edges)', true);
+  const anchor = p.addSpatialAnchor('Position', SpatialAnchor[s.anchor] ?? SpatialAnchor.BottomRight);
+  const repeat = p.addSwitch('Repeat across the whole photo', s.repeat);
+  const wholeOnly = p.addSwitch('When repeating, only whole copies (none cut off at the edges)', s.wholeOnly);
   const scope = p.addComboBox('Add to', ['This document', `All open documents (${others + 1})`], 0);
+  const n = col.addGroup('Next time');
+  const remember = n.addSwitch('Remember these settings', remembered);
+  n.addStaticText('', 'Kept in an "Affinity Scripts" folder (in a folder allowed in Settings → Scripting, or on the Desktop). The font is not remembered.');
   if (dlg.runModal() !== DialogResult.Ok) return;
 
   const words = String(text.text ?? '').trim();
   if (!words) return alert('Type the watermark text.');
   const options = {
     text: words, font: font.font, colour: colour.value, size: pct(size.value), opacity: pct(opacity.value),
-    anchor: anchor.value?.value ?? anchor.value, repeat: repeat.value, wholeOnly: wholeOnly.value,
+    anchor: anchorNumber(anchor.value), repeat: repeat.value, wholeOnly: wholeOnly.value,
   };
   const docs = scope.selectedIndex === 1 ? [...Document.all] : [current];
   for (const doc of docs) watermark(doc, options);
   console.log(`${TITLE}: added to ${docs.length} document${docs.length === 1 ? '' : 's'}`);
+
+  // Turning the switch off writes a note to forget, so the next run starts from the defaults again.
+  if (!remember.value && !remembered) return;
+  const failed = saveSettings(writeSettings({
+    text: words, colour: colour.value.rgba8, size: Math.round(options.size * 1000) / 10,
+    opacity: Math.round(options.opacity * 100), anchor: anchorName(options.anchor),
+    repeat: options.repeat, wholeOnly: options.wholeOnly,
+  }, remember.value));
+  if (failed && remember.value) {
+    alert(`The watermark was added, but the settings couldn't be remembered: Affinity didn't let the script save a file (${failed}).\n\nTo have them remembered, open Settings → Scripting in Affinity and allow scripts to use your Desktop or another folder. Then run Watermark again.`);
+  }
 }
 
 main();
