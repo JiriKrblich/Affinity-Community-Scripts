@@ -1,7 +1,7 @@
 /**
- * name: Glypher: Artboards for Glyphs.
- * description: Creates a new artboard with all important measurements for glyph design. For easy export to FontForge, disable the "Font Metrics" layer.
- * version: 1.0.0
+ * name: Glypher: Artboards for Glyphs
+ * description: Creates a new artboard with all measurements important for glyph design. For easy export to FontForge, disable the Font Metrics layer.
+ * version: 1.2
  * author: Nic Kraneis
  */
 
@@ -83,7 +83,9 @@ function main() {
     const xoBottomCtrl = overshootGroup.addUnitValueEditor('x-Height Overshoot Bottom', UnitType.Pixel, UnitType.Pixel, 15, 0, 100);
 
     const modalResult = dlg.runModal();
-    if (!(modalResult === DialogResult.Ok || modalResult === true)) {
+    const ok = modalResult === true || modalResult == DialogResult.Ok ||
+        (modalResult && modalResult.value === DialogResult.Ok.value);
+    if (!ok) {
         console.log('Cancelled.');
         return;
     }
@@ -181,7 +183,7 @@ function main() {
         // Line
         const pc = PolyCurve.create();
         pc.addCurve(Curve.createLineXY(x1, y, x2, y));
-        const lineDef = PolyCurveNodeDefinition.create(pc, noFill, lineStyleDesc, lineFillDesc, noFill);
+        const lineDef = PolyCurveNodeDefinition.create(pc, noFill, lineFillDesc, lineStyleDesc, noFill);
         lineDef.userDescription = label + ' Line';
         nodeBuilder.addPolyCurveNode(lineDef);
 

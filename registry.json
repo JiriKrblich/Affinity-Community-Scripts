@@ -1,6 +1,6 @@
 {
   "repository": "Affinity Community Scripts",
-  "last_updated": "2026-11-29",
+  "last_updated": "2026-12-05",
   "scripts": [
     {
       "id": "markdown_import_to_text_frame",
@@ -1038,7 +1038,7 @@
       "name": "Glypher: Artboards for Glyphs",
       "description": "Creates a new artboard with all measurements important for glyph design. For easy export to FontForge, disable the Font Metrics layer.",
       "author": "Nic Kraneis",
-      "version": "1.0.0",
+      "version": "1.2",
       "category": "Artboards",
       "url": "parzival-design.com",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/GlypherArtboards.jpg",
@@ -1049,7 +1049,7 @@
       "name": "Glypher: Interpolate Glyphs",
       "description": "Choose two paths to interpolate at set percentages. Both paths must consist of the same number of nodes. Works best with Glypher: Artboards for Glyphs",
       "author": "Nic Kraneis",
-      "version": "1.0.0",
+      "version": "1.2",
       "category": "Object",
       "url": "parzival-design.com",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/Glypherinterpolate.jpg",
@@ -2038,6 +2038,49 @@
       "category": "Print",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/isbn-13-barcode-generator.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/isbn-13-barcode-generator.js"
+    },
+    {
+      "id": "maze-generator",
+      "name": "Maze Generator",
+      "description": "Creates square and circular mazes as editable vector walls, with four generation algorithms, complexity presets, seeded randomness, optional loops, solution paths, colours, and live preview. Centres the maze on the selection when available.",
+      "author": "Marce prompting AI",
+      "version": "1.0.0",
+      "category": "Generator",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/maze-generator.jpg",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/maze-generator.js"
+    },
+    {
+      "id": "rosette-halftone",
+      "name": "Rosette Halftone",
+      "description": "Creates editable black vector halftone dots from one selected object. Includes round and Euclidean dots, screen angle and cell size, gamma, minimum dots, hybrid screening, compound or separate output, object clipping, and live preview. Requires Affinity 3.3 or later.",
+      "author": "datatimp",
+      "version": "1.4.0",
+      "category": "Effect",
+      "url": "https://github.com/datatimp/affinity-scripts",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/rosette-halftone.png",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/rosette-halftone.js"
+    },
+    {
+      "id": "sticker-outline",
+      "name": "Sticker Outline",
+      "description": "Creates a combined, solid outline with rounded corners behind selected vector artwork and text, including visible strokes. Includes offset, fill holes, colour, and live preview; groups the outline with the original artwork. Images and adjustments are skipped. Requires Affinity 3.3 or later.",
+      "author": "datatimp",
+      "version": "1.2.2",
+      "category": "Object",
+      "url": "https://github.com/datatimp/affinity-scripts",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/sticker-outline.png",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/sticker-outline.js"
+    },
+    {
+      "id": "architecture-shadow",
+      "name": "Architecture Shadow",
+      "description": "Creates directional raster shadows from closed, filled wall shapes while preserving the original vectors. Includes hard shadows, optional distance-dependent blur and fade, angle presets, opacity, footprint preview, adaptive raster resolution, and remembered settings. For Affinity 3.3.3; tested by the author on macOS.",
+      "author": "Pedro de Azambuja Varela",
+      "version": "4.7",
+      "category": "Effect",
+      "url": "https://pedroazambujavarela.net/",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/architecture-shadow.png",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/architecture-shadow.js"
     }
   ]
 }

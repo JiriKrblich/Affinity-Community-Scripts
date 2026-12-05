@@ -1,7 +1,7 @@
 /**
  * name: Glypher: Interpolate Glyphs
- * description: Choose two paths to interpolate or extrapolate at set percentages. Both paths must consist of the same number of nodes. Works best with "Glypher: Artboards for Glyphs"
- * version: 1.0.0
+ * description: Choose two paths to interpolate at set percentages. Both paths must consist of the same number of nodes. Works best with Glypher: Artboards for Glyphs
+ * version: 1.2
  * author: Nic Kraneis
  */
 
@@ -145,7 +145,9 @@ function main() {
     const listCtrl = stepsGroup.addTextBox('Percentages (comma-separated, e.g. -25, 50, 130)', '25, 50, 75');
 
     const modalResult = dlg.runModal();
-    if (!(modalResult === DialogResult.Ok || modalResult === true)) {
+    const ok = modalResult === true || modalResult == DialogResult.Ok ||
+        (modalResult && modalResult.value === DialogResult.Ok.value);
+    if (!ok) {
         console.log('Cancelled.');
         return;
     }
@@ -249,7 +251,7 @@ function main() {
 
             const pc = PolyCurve.create();
             pc.addCurve(Curve.createLineXY(mx1, y, mx2, y));
-            const lineDef = PolyCurveNodeDefinition.create(pc, metricsNoFill, metricsLineStyleDesc, lineFillDesc, metricsNoFill);
+            const lineDef = PolyCurveNodeDefinition.create(pc, metricsNoFill, lineFillDesc, metricsLineStyleDesc, metricsNoFill);
             lineDef.userDescription = label + ' Line';
             nodeBuilder.addPolyCurveNode(lineDef);
 
@@ -328,7 +330,7 @@ function main() {
             outPolyCurve.addCurve(cb.createCurve());
         }
 
-        const glyphDef = PolyCurveNodeDefinition.create(outPolyCurve, blackFill, lineStyleDesc, noFill, noFill);
+        const glyphDef = PolyCurveNodeDefinition.create(outPolyCurve, blackFill, noFill, lineStyleDesc, noFill);
         glyphDef.userDescription = label + ' Outline';
 
         const nodeBuilder = AddChildNodesCommandBuilder.create();
