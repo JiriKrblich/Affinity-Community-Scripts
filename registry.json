@@ -1,6 +1,6 @@
 {
   "repository": "Affinity Community Scripts",
-  "last_updated": "2026-12-05",
+  "last_updated": "2026-12-06",
   "scripts": [
     {
       "id": "markdown_import_to_text_frame",
@@ -2052,9 +2052,9 @@
     {
       "id": "rosette-halftone",
       "name": "Rosette Halftone",
-      "description": "Creates editable black vector halftone dots from one selected object. Includes round and Euclidean dots, screen angle and cell size, gamma, minimum dots, hybrid screening, compound or separate output, object clipping, and live preview. Requires Affinity 3.3 or later.",
+      "description": "Turns a selected object into an editable monochrome vector halftone of dots (round or Euclidean), lines or rings. Includes cell size, gamma adjustment, hybrid screening, screen angle, object clipping, and live preview. Requires Affinity 3.3 or later.",
       "author": "datatimp",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "category": "Effect",
       "url": "https://github.com/datatimp/affinity-scripts",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/rosette-halftone.png",
@@ -2063,9 +2063,9 @@
     {
       "id": "sticker-outline",
       "name": "Sticker Outline",
-      "description": "Creates a combined, solid outline with rounded corners behind selected vector artwork and text, including visible strokes. Includes offset, fill holes, colour, and live preview; groups the outline with the original artwork. Images and adjustments are skipped. Requires Affinity 3.3 or later.",
+      "description": "Creates a combined, solid outline of selected vector artwork and text, including visible strokes, at your chosen offset. Includes offset, fill holes, color, and live preview. Use Offset 0 to flatten artwork non-destructively into a solid shape. Images and adjustments are skipped. Requires Affinity 3.3 or later.",
       "author": "datatimp",
-      "version": "1.2.2",
+      "version": "1.3.0",
       "category": "Object",
       "url": "https://github.com/datatimp/affinity-scripts",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/sticker-outline.png",

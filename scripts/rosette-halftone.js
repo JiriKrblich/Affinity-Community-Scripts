@@ -1,7 +1,7 @@
 /*
 Rosette Halftone for Affinity: turns the selected object into a black halftone of true vector dots.
 
-Version 1.4.0
+Version 1.5.0
 Copyright (C) 2026 datatimp
 https://github.com/datatimp/affinity-scripts
 SPDX-License-Identifier: AGPL-3.0-or-later
@@ -11,8 +11,8 @@ dot size, with a live preview; OK adds the dots above the object as one compound
 separate dots), in one undo step. The object itself is left as it was.
 
 The dot math is Rosette's (src/rosette/halftone.py in https://github.com/datatimp/rosette-halftone):
-Gaussian pre-blur at half a cell, a rotated square grid centred on the art, bilinear sampling at
-each dot centre, gamma, and an area-proportional radius capped at 0.47 of a cell. Partly
+Gaussian pre-blur at half a cell, a rotated square grid centered on the art, bilinear sampling at
+each dot center, gamma, and an area-proportional radius capped at 0.47 of a cell. Partly
 transparent art prints lighter, as it would over white paper. Outside the art there are no dots,
 and near its edge the blur takes in the art's own ink only, so a black shape stays black right to
 its edge (Affinity's Live Halftone treats the outside as dark and rings the shape with dots).
@@ -28,6 +28,10 @@ ever smaller ones.
 dots grow from round to a diamond, meet their neighbours as a checkerboard at 50%, and past that
 the white gaps close into round white dots that shrink away, so the dark half mirrors the light.
 
+"Line" and "Circular" are this script's own options too, after the modes of Affinity's Live
+Halftone: lines at the screen angle, or rings around the art's center, one cell apart, each as wide
+as the ink calls for, so full ink prints solid.
+
 "Clip to object" (on by default) puts the dots inside an invisible copy of the object's outline,
 so the dots along the edge are cut cleanly along it instead of poking out past it. Only ink inside
 the outline counts then, so a drop shadow or outer stroke can't change the dots along the edge.
@@ -39,7 +43,7 @@ Written against Affinity's scripting API (beta, Affinity 3.3).
 
 // The script version, shown in its dialog title. Keep it the same as the Version line at the top
 // and the script name in Affinity.
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 
 // Maximum dot radius as a fraction of the cell, as in Rosette: below 0.5 so neighbouring dots
 // never touch, which keeps a compound shape of dots from merging into blobs.
@@ -73,7 +77,7 @@ function radiusForCoverage(coverage) {
 }
 
 // Euclidean dots are drawn in cell units: the cell runs from -1 to 1 along the screen grid, with
-// the dot at its centre. The spot function cos(πu) + cos(πv) = k traces the dot's edge, from
+// the dot at its center. The spot function cos(πu) + cos(πv) = k traces the dot's edge, from
 // k = 2 (no dot) to k = 0 (the 50% dot: a diamond whose points touch the four neighbouring dots).
 // Each quarter of the edge is one cubic Bezier from (a, 0) to (0, a) with handles (a, h) and
 // (h, a), with h set so the curve passes through the spot function's own point on the diagonal:
@@ -133,7 +137,7 @@ function euclideanForCoverage(coverage) {
 // four cells meet, and each is the black dot's shape for the ink left over, so neighbouring cells
 // at 50% meet in the same diamond from both sides. All outlines run the same way round.
 // `corners` is the ink at the corners (1, 1), (-1, 1), (-1, -1) and (1, -1), each sizing the
-// white dot centred there. The four cells around a white dot all read the same corner, so its
+// white dot centered there. The four cells around a white dot all read the same corner, so its
 // quarters match and it comes out whole, even where the tone changes from cell to cell.
 function euclideanOutline(coverage, corners = [coverage, coverage, coverage, coverage]) {
     if (coverage <= 0.5) {
@@ -206,8 +210,8 @@ function densityFromPixels(data, w, h, format) {
         const p = i * 4;
         const a = data[p + 3] / max;
         const luma = (0.2126 * data[p] + 0.7152 * data[p + 1] + 0.0722 * data[p + 2]) / max;
-        // Over white: straight colour is a * colour + (1 - a); premultiplied colour already holds
-        // the a * colour part.
+        // Over white: straight color is a * color + (1 - a); premultiplied color already holds
+        // the a * color part.
         out[i] = Math.max(0, premultiplied ? a - luma : a * (1 - luma));
     }
     return out;
@@ -256,8 +260,8 @@ function edgeFromPixels(data, w, h, format) {
     return out;
 }
 
-// True when no pixel has a colour channel above its alpha, which straight (unpremultiplied)
-// colour almost always has somewhere when any pixel is partly transparent. Fully opaque images
+// True when no pixel has a color channel above its alpha, which straight (unpremultiplied)
+// color almost always has somewhere when any pixel is partly transparent. Fully opaque images
 // read the same either way.
 function isPremultiplied(data, count) {
     for (let p = 0; p < count * 4; p += 4) {
@@ -319,7 +323,7 @@ function gaussianBlur(src, w, h, sigma) {
     return out;
 }
 
-// Bilinear sample at (x, y), with pixel centres at whole numbers as in Rosette; edges extended.
+// Bilinear sample at (x, y), with pixel centers at whole numbers as in Rosette; edges extended.
 function sampleBilinear(arr, w, h, x, y) {
     const cx = (v, hi) => (v < 0 ? 0 : v > hi ? hi : v);
     const x0 = Math.floor(x), y0 = Math.floor(y);
@@ -330,17 +334,17 @@ function sampleBilinear(arr, w, h, x, y) {
 }
 
 // Dots {x, y, r} in pixels of the density image: Rosette's rotated grid (halftone.py, _iter_dots)
-// over the image's diagonal, centred on the image, keeping dots whose centre lies on the image.
+// over the image's diagonal, centered on the image, keeping dots whose center lies on the image.
 // `minRadius` is a fraction (0–1) of the largest dot, as Rosette's --min-radius. With `canTouch`,
 // dots grow past touching until full ink is solid black, each covering as much of its cell as the
 // ink calls for. `dropOut` (0–1 of the largest dot, 0 for off) turns on hybrid screening: a dot
 // that would be smaller than that stays at that size, and BAYER_4 picks which cells keep one.
-// `mask` (from maskFromPixels, optional) marks where the art is: a dot centred outside it gets
+// `mask` (from maskFromPixels, optional) marks where the art is: a dot centered outside it gets
 // none, and a dot near its edge is blurred from the ink inside it only, so the edge keeps its tone.
 // With `euclidean`, dots are {x, y, c, corners} instead, c the share of the cell to ink and corners
 // (past 50% only) the ink at its four corners (see euclideanOutline), and `canTouch` is ignored:
 // the minimum and drop-out sizes are then a share of the 50% dot's width.
-// With `reachEdges` (for dots that will be clipped to the art), a cell centred just outside the
+// With `reachEdges` (for dots that will be clipped to the art), a cell centered just outside the
 // art still gets a dot when any of it lies on the art, inked from the art beside it, so the clip
 // leaves no bare notches along the edge, and a separate dot with less than MIN_VISIBLE_SHARE of it
 // on the art is dropped, so the clip leaves no slivers. `edge` (from edgeFromPixels, optional)
@@ -368,7 +372,7 @@ function computeDots(density, w, h, opts) {
     const cosA = Math.cos(rad), sinA = Math.sin(rad);
     const halfGrid = Math.hypot(w, h);
     const count = Math.ceil(2 * halfGrid / cellPx) + 2;
-    // True when the point (u, v) of the cell centred at (px, py), in cell units along the grid
+    // True when the point (u, v) of the cell centered at (px, py), in cell units along the grid
     // (the cell runs from -1 to 1), lies on the art.
     const half = cellPx / 2;
     const onArt = (px, py, u, v) => {
@@ -376,7 +380,7 @@ function computeDots(density, w, h, opts) {
         const y = Math.round(py + (u * sinA + v * cosA) * half);
         return x >= 0 && x < w && y >= 0 && y < h && mask[y * w + x] > 0;
     };
-    // True when the cell centred at (px, py) reaches the art at a corner or edge midpoint.
+    // True when the cell centered at (px, py) reaches the art at a corner or edge midpoint.
     const CELL_PROBES = [[1, 1], [-1, 1], [-1, -1], [1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]];
     const cellReachesArt = (px, py) => CELL_PROBES.some(([u, v]) => onArt(px, py, u, v));
     // As onArt, but placing the art's edge where its pixels are half covered, read between pixels,
@@ -388,12 +392,12 @@ function computeDots(density, w, h, opts) {
         ? (px, py, u, v) => {
             const x = px + (u * cosA - v * sinA) * half;
             const y = py + (u * sinA + v * cosA) * half;
-            // Pixel i covers i to i + 1, so its centre is at i + 0.5.
+            // Pixel i covers i to i + 1, so its center is at i + 0.5.
             return x >= 0 && x <= w && y >= 0 && y <= h && sampleBilinear(edge, w, h, x - 0.5, y - 0.5) >= 0.5;
         }
         : onArt;
     // The share (0–1) of a dot that lands on the art. `extent` is how far the dot reaches from its
-    // centre and `inDot(u, v)` says whether a point is in it, both in cell units. A dot well inside
+    // center and `inDot(u, v)` says whether a point is in it, both in cell units. A dot well inside
     // the art is all on it; one on the edge is checked at a grid of points over it.
     const visibleShare = (px, py, extent, inDot) => {
         if (insideOutline(px, py, 0, 0) && CELL_PROBES.every(([u, v]) => insideOutline(px, py, u * extent, v * extent)))
@@ -446,7 +450,7 @@ function computeDots(density, w, h, opts) {
             const margin = reachEdges ? half * Math.SQRT2 : 0;
             if (px < -margin || px > w + margin || py < -margin || py > h + margin)
                 continue;
-            // Pixel centres sit at whole numbers in the downsampled image's own pixels.
+            // Pixel centers sit at whole numbers in the downsampled image's own pixels.
             const sx = (px - factor / 2) / factor, sy = (py - factor / 2) / factor;
             let d = sampleBilinear(blurred, small.w, small.h, sx, sy);
             if (mask) {
@@ -509,6 +513,196 @@ function computeDots(density, w, h, opts) {
         }
     }
     return dots;
+}
+
+// The dialog's patterns: two dot shapes, then two line screens.
+const PATTERNS = ["Round", "Euclidean", "Line", "Circular"];
+
+// Line and Circular screens draw lines of ink instead of dots, sampled this many times per cell
+// along each line.
+const LINE_SAMPLES_PER_CELL = 4;
+
+// Line and Circular screens, as computeDots for dots: the lines of a line screen, or the rings of a
+// circular one, in pixels of the density image. The lines run along the screen angle, one cell
+// apart, on the same rows as the dots; the rings are centered on the image, one cell apart. Each
+// line is as wide as the share of its band the ink calls for, so full ink is a whole cell wide, the
+// lines meet, and dark areas print solid. A line breaks where the ink is white, tapering to a point,
+// and ends square at the art's edge. `minRadius` is the minimum width as a share of a cell.
+// Returns shapes, each a list of closed outlines, each a list of [x, y] points: one outline for a
+// stretch of line, or two for a whole ring (its outer edge, and its inner edge the other way round,
+// which cuts the hole). With `reachEdges` (for lines that will be clipped to the art), lines run on
+// past the art's edge, inked from the art beside it, so the clip cuts them along the edge, and a
+// stretch where less than MIN_VISIBLE_SHARE of the line's width is on the art is dropped, so the
+// clip leaves no slivers.
+function computeLines(density, w, h, opts) {
+    const { cellPx, angleDeg, gamma, minRadius, circular = false, mask = null, edge = null, reachEdges = false } = opts;
+    const factor = Math.max(1, Math.floor(cellPx / PIXELS_PER_CELL));
+    const sigma = cellPx / 2 / factor;
+    const small = downsample(density, w, h, factor);
+    const blurred = gaussianBlur(small.data, small.w, small.h, sigma);
+    const smallMask = mask ? downsample(mask, w, h, factor).data : null;
+    const blurredMask = mask ? gaussianBlur(smallMask, small.w, small.h, sigma) : null;
+    const minWidth = Math.min(1, Math.max(0, minRadius));
+    const half = cellPx / 2;
+    const margin = reachEdges ? cellPx : 0;
+
+    // True when the point (x, y) lies on the art: against its edge to a fraction of a pixel when
+    // `edge` is given (see computeDots' insideOutline), else any pixel of it.
+    const onArt = edge
+        ? (x, y) => x >= 0 && x <= w && y >= 0 && y <= h && sampleBilinear(edge, w, h, x - 0.5, y - 0.5) >= 0.5
+        : (x, y) => {
+            const xi = Math.floor(x), yi = Math.floor(y);
+            return xi >= 0 && xi < w && yi >= 0 && yi < h && (!mask || mask[yi * w + xi] > 0);
+        };
+    // The share (0–1) of the line's width across (x, y) that lies on the art, along the normal
+    // (nx, ny), the line being `hw` wide on either side.
+    const visibleShare = (x, y, nx, ny, hw) => {
+        if (onArt(x, y) && onArt(x + nx * hw, y + ny * hw) && onArt(x - nx * hw, y - ny * hw))
+            return 1;
+        const n = 8;
+        let inside = 0;
+        for (let i = 0; i < n; ++i) {
+            const t = hw * ((2 * i + 1) / n - 1);
+            if (onArt(x + nx * t, y + ny * t))
+                ++inside;
+        }
+        return inside / n;
+    };
+    // The line's half width at (x, y), 0 where the ink is white, or OUT where there is no line:
+    // off the art, or a sliver the clip would leave.
+    const OUT = -1;
+    const halfWidthAt = (x, y, nx, ny) => {
+        if (x < -margin || x > w + margin || y < -margin || y > h + margin)
+            return OUT;
+        const sx = (x - factor / 2) / factor, sy = (y - factor / 2) / factor;
+        let d = sampleBilinear(blurred, small.w, small.h, sx, sy);
+        if (mask) {
+            if (sampleBilinear(smallMask, small.w, small.h, sx, sy) < 0.5
+                && !(reachEdges && sampleBilinear(blurredMask, small.w, small.h, sx, sy) > 1e-3))
+                return OUT;
+            d = Math.min(1, d / Math.max(1e-6, sampleBilinear(blurredMask, small.w, small.h, sx, sy)));
+        }
+        if (d < WHITE_CUTOFF)
+            return 0;
+        const curved = gamma == 1 ? d : Math.pow(d, gamma);
+        const hw = half * (curved * (1 - minWidth) + minWidth);
+        // Only a line partly on the art makes a sliver: one wholly off it is clipped away whole,
+        // and keeping it lets a line run on past the edge instead of stopping short of it.
+        if (reachEdges) {
+            const share = visibleShare(x, y, nx, ny, hw);
+            if (share > 0 && share < MIN_VISIBLE_SHARE)
+                return OUT;
+        }
+        return hw;
+    };
+
+    // The outlines of one track: `pts` its points along the line, each {x, y, nx, ny, hw}, `closed`
+    // for a ring. With `straight`, points whose width lies on a straight line between their
+    // neighbours are left out, which keeps long even stretches to a few points.
+    const shapes = [];
+    const tolerance = 0.01 * cellPx;
+    const side = (p, s) => [p.x + s * p.nx * p.hw, p.y + s * p.ny * p.hw];
+    const addRun = (pts, idx, before, after, straight) => {
+        let keep = idx;
+        if (straight && idx.length > 2) {
+            keep = [idx[0]];
+            let a = 0;
+            for (let c = 2; c < idx.length; ++c) {
+                const ha = pts[idx[a]].hw, hc = pts[idx[c]].hw;
+                let fits = c - a <= 64;
+                for (let m = a + 1; m < c && fits; ++m)
+                    fits = Math.abs(pts[idx[m]].hw - (ha + (hc - ha) * (m - a) / (c - a))) <= tolerance;
+                if (!fits) {
+                    keep.push(idx[c - 1]);
+                    a = c - 1;
+                }
+            }
+            keep.push(idx[idx.length - 1]);
+        }
+        const outline = [];
+        // White beside the run: the line tapers to a point there.
+        if (before && before.hw == 0)
+            outline.push([before.x, before.y]);
+        for (const i of keep)
+            outline.push(side(pts[i], 1));
+        if (after && after.hw == 0)
+            outline.push([after.x, after.y]);
+        for (let k = keep.length - 1; k >= 0; --k)
+            outline.push(side(pts[keep[k]], -1));
+        // A single point with square ends has no length.
+        if (outline.length > 2)
+            shapes.push([outline]);
+    };
+    const addTrack = (pts, closed) => {
+        const n = pts.length;
+        if (closed && pts.every((p) => p.hw > 0)) {
+            const outer = pts.map((p) => side(p, 1));
+            const inner = pts.map((p) => side(p, -1)).reverse();
+            // The innermost ring at full ink is a solid disc, with no hole to cut.
+            const hole = pts.some((p) => Math.hypot(p.x - w / 2, p.y - h / 2) - p.hw > 0.01);
+            shapes.push(hole ? [outer, inner] : [outer]);
+            return;
+        }
+        // A ring is read from just past a gap, so no stretch of it runs through its start.
+        const start = closed ? pts.findIndex((p) => !(p.hw > 0)) : 0;
+        let run = [];
+        const flush = (next) => {
+            if (run.length > 0) {
+                const before = closed || run[0] > 0 ? pts[(run[0] - 1 + n) % n] : null;
+                addRun(pts, run, before, next, !circular);
+            }
+            run = [];
+        };
+        for (let k = 0; k < n; ++k) {
+            const i = (start + k) % n;
+            if (pts[i].hw > 0)
+                run.push(i);
+            else
+                flush(pts[i]);
+        }
+        flush(closed ? pts[start] : null);
+    };
+
+    const step = cellPx / LINE_SAMPLES_PER_CELL;
+    const cx = w / 2, cy = h / 2;
+    if (circular) {
+        const reach = Math.hypot(w, h) / 2 + margin;
+        for (let k = 0; (k + 0.5) * cellPx - half <= reach; ++k) {
+            const r = (k + 0.5) * cellPx;
+            const n = Math.max(12, Math.ceil(2 * Math.PI * r / step));
+            const pts = [];
+            for (let i = 0; i < n; ++i) {
+                const t = 2 * Math.PI * i / n;
+                const nx = Math.cos(t), ny = Math.sin(t);
+                const x = cx + r * nx, y = cy + r * ny;
+                pts.push({ x, y, nx, ny, hw: halfWidthAt(x, y, nx, ny) });
+            }
+            addTrack(pts, true);
+        }
+        return shapes;
+    }
+    const rad = angleDeg * Math.PI / 180;
+    const cosA = Math.cos(rad), sinA = Math.sin(rad);
+    // Along the line (cosA, sinA), across it (-sinA, cosA).
+    const nx = -sinA, ny = cosA;
+    const halfGrid = Math.hypot(w, h) / 2 + margin;
+    const steps = Math.ceil(2 * halfGrid / step);
+    // The rows of the dot grid (see computeDots), but only as far out as the art reaches.
+    for (let row = 0; ; ++row) {
+        const v = -Math.hypot(w, h) + (row + 0.5) * cellPx;
+        if (v > halfGrid + half)
+            break;
+        if (v < -halfGrid - half)
+            continue;
+        const pts = [];
+        for (let i = 0; i <= steps; ++i) {
+            const u = -halfGrid + i * step;
+            const x = cx + u * cosA + v * nx, y = cy + u * sinA + v * ny;
+            pts.push({ x, y, nx, ny, hw: halfWidthAt(x, y, nx, ny) });
+        }
+        addTrack(pts, false);
+    }
+    return shapes;
 }
 
 // Renders the object to RGBA8 pixels, as it appears with its fills and effects, without changing
@@ -680,10 +874,11 @@ function clippedArt(source) {
 }
 
 // The command that adds the dots for `settings` ({cell, angle, gamma, minDot, canTouch, dropOut,
-// euclidean, clip, separate}, cell in document units, minDot and dropOut in percent, dropOut 0 for
-// off) above the selection, named "Rosette halftone", as one undo step. With `clip` and an outline
-// in `source.outline`, "Rosette halftone" is the clipping outline, with the dots inside it. Null
-// when there are no dots to draw.
+// pattern, clip, separate}, cell in document units, minDot and dropOut in percent, dropOut 0 for
+// off, pattern one of PATTERNS) above the selection, named "Rosette halftone", as one undo step.
+// With `clip` and an outline in `source.outline`, "Rosette halftone" is the clipping outline, with
+// the dots inside it. Null when there are no dots to draw. Line and Circular draw lines instead of
+// dots, and ignore canTouch and dropOut.
 function dotsCommand(source, settings) {
     const { BlendMode } = require('affinity:common');
     const { SVG11 } = require('/colours.js');
@@ -702,7 +897,8 @@ function dotsCommand(source, settings) {
     // Clipped dots read the art as its outline draws it (source.clipped, from clippedArt).
     const clipping = settings.clip && source.outline != null;
     const art = clipping && source.clipped ? source.clipped : source;
-    const dots = computeDots(art.density, source.w, source.h, {
+    const lines = settings.pattern == "Line" || settings.pattern == "Circular";
+    const opts = {
         cellPx,
         angleDeg: settings.angle,
         gamma: settings.gamma,
@@ -711,9 +907,11 @@ function dotsCommand(source, settings) {
         dropOut: settings.dropOut / 100,
         mask: art.mask,
         edge: art.edge,
-        euclidean: settings.euclidean,
+        euclidean: settings.pattern == "Euclidean",
+        circular: settings.pattern == "Circular",
         reachEdges: clipping,
-    });
+    };
+    const dots = lines ? computeLines(art.density, source.w, source.h, opts) : computeDots(art.density, source.w, source.h, opts);
     if (dots.length == 0)
         return null;
 
@@ -743,13 +941,22 @@ function dotsCommand(source, settings) {
         }
         return curve.close().createCurve();
     };
-    const shape = settings.euclidean ? euclidean : ellipse;
+    // A line's outlines, from pixels to the document.
+    const lineCurves = (outlines) => outlines.map((points) => {
+        const at = ([x, y]) => ({ x: box.x + x / pxPerUnitX, y: box.y + y / pxPerUnitY });
+        const curve = CurveBuilder.create().begin(at(points[0]));
+        for (let i = 1; i < points.length; ++i)
+            curve.lineTo(at(points[i]));
+        return curve.close().createCurve();
+    });
+    // The curves of one dot or line.
+    const curves = lines ? lineCurves : settings.pattern == "Euclidean" ? (d) => [euclidean(d)] : (d) => [ellipse(d)];
     const command = CompoundCommandBuilder.create();
     // Clipping: an invisible copy of the object's outline goes in first, selected, and the dots go
     // inside it, which clips them to it. Dots on the edge are cut along the outline, as screentone
     // is cut along the drawn line, instead of poking out past it.
     const clip = settings.clip ? source.outline : null;
-    const name = clip ? "Halftone dots" : "Rosette halftone";
+    const name = clip ? (lines ? "Halftone lines" : "Halftone dots") : "Rosette halftone";
     if (clip) {
         const def = PolyCurveNodeDefinition.create(clip.poly.clone(), none, none, noLine, none);
         def.userDescription = "Rosette halftone";
@@ -764,13 +971,15 @@ function dotsCommand(source, settings) {
     if (!settings.separate) {
         const poly = PolyCurve.create();
         for (const d of dots)
-            poly.addCurve(shape(d));
+            for (const c of curves(d))
+                poly.addCurve(c);
         const def = PolyCurveNodeDefinition.create(poly, ink, none, noLine, none);
         def.userDescription = name;
         builder.addNode(def);
         // Affinity fills a compound shape odd-even by default, which cuts a hole wherever two dots
         // overlap. Non-zero fills the overlaps, so dots that touch merge into solid ink, and
-        // Euclidean cells that meet edge to edge fill as one, with no seam between them.
+        // Euclidean cells that meet edge to edge fill as one, with no seam between them. A whole
+        // ring's inner edge runs the other way round from its outer one, so it still cuts a hole.
         return command
             .addCommand(builder.createCommand(true))
             .addCommand(DocumentCommand.createSetWindingMode(null, WindingOrder.NonZero))
@@ -779,7 +988,8 @@ function dotsCommand(source, settings) {
     // Separate dots: add them selected, then group the selection and name the group.
     for (const d of dots) {
         const poly = PolyCurve.create();
-        poly.addCurve(shape(d));
+        for (const c of curves(d))
+            poly.addCurve(c);
         builder.addNode(PolyCurveNodeDefinition.create(poly, ink, none, noLine, none));
     }
     return command
@@ -817,7 +1027,8 @@ function main() {
         .setNoMaxValue();
     const angle = screen.addUnitValueEditor("Angle", UnitType.Number, UnitType.Number, 45, -90, 90)
         .setPrecision(1);
-    const dotShape = screen.addButtonSet("Dot shape", ["Round", "Euclidean"], 0);
+    // Full width: four buttons are cramped beside the label column.
+    const pattern = screen.addButtonSet("Pattern", PATTERNS, 0).setIsFullWidth(true);
     const tone = col.addGroup("Tone");
     const gamma = tone.addUnitValueEditor("Gamma", UnitType.Number, UnitType.Number, 1.5, 0.5, 4)
         .setPrecision(2).setShowPopupSlider(true);
@@ -833,29 +1044,41 @@ function main() {
     clip.isEnabled = source.outline != null;
     dlg.initialWidth = 380;
 
-    // "Dots can touch" as last set for round dots, kept while Euclidean dots are chosen.
-    let wasEuclidean = false, roundCanTouch = canTouch.value;
-    const update = (preview) => {
-        const euclidean = dotShape.selectedIndex == 1;
-        // Euclidean dots always touch: they meet as a checkerboard at 50%. The option is unticked
-        // as well as grayed out, so it doesn't look on, and comes back when Round is chosen again.
-        // It is only set when the dot shape changes, and wasEuclidean is updated first, so if
-        // setting it sets off this update again, that update changes nothing.
-        if (euclidean != wasEuclidean) {
-            wasEuclidean = euclidean;
-            if (euclidean) {
-                roundCanTouch = canTouch.value;
-                canTouch.value = false;
+    // A check box that doesn't apply to the chosen pattern is unticked as well as grayed out, so it
+    // doesn't look on, and gets its last setting back when it applies again. It is only set when
+    // that changes, and `locked` is updated first, so if setting it sets off the update again, that
+    // update changes nothing.
+    const lockable = (box) => {
+        let locked = false, saved = box.value;
+        return (lock) => {
+            if (lock != locked) {
+                locked = lock;
+                if (lock) {
+                    saved = box.value;
+                    box.value = false;
+                }
+                else
+                    box.value = saved;
             }
-            else
-                canTouch.value = roundCanTouch;
-        }
-        canTouch.isEnabled = !euclidean;
+            box.isEnabled = !lock;
+        };
+    };
+    const lockTouch = lockable(canTouch), lockHybrid = lockable(hybrid);
+    const update = (preview) => {
+        const chosen = PATTERNS[pattern.selectedIndex];
+        const lines = chosen == "Line" || chosen == "Circular";
+        // Euclidean dots always touch: they meet as a checkerboard at 50%. Lines always can: at full
+        // ink they are a whole cell wide. Hybrid screening drops dots, so lines have no use for it,
+        // and rings have no angle.
+        lockTouch(chosen != "Round");
+        lockHybrid(lines);
+        dropSize.isEnabled = !lines;
+        angle.isEnabled = chosen != "Circular";
         const clipped = clip.value && source.outline != null;
         const cmd = dotsCommand(source, {
             cell: cell.value, angle: angle.value, gamma: gamma.value, minDot: minDot.value,
             canTouch: canTouch.value, dropOut: hybrid.value ? dropSize.value : 0,
-            euclidean, clip: clipped, separate: shape.selectedIndex == 1,
+            pattern: chosen, clip: clipped, separate: shape.selectedIndex == 1,
         });
         if (!cmd) {
             doc.clearPreviews();
