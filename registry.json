@@ -1,6 +1,6 @@
 {
   "repository": "Affinity Community Scripts",
-  "last_updated": "2026-12-06",
+  "last_updated": "2026-12-11",
   "scripts": [
     {
       "id": "markdown_import_to_text_frame",
@@ -1931,13 +1931,13 @@
     {
       "id": "mr-film-grain",
       "name": "MR Film Grain",
-      "description": "Adds adjustable film grain on a separate tagged layer while preserving existing artwork. Fits the canvas or selected artboard and reopens saved settings on subsequent runs. Includes grain size, variation, sharpness, monochrome/RGB colour, strength, and tonal response controls with live preview. Version 2.0.1 adapts raster layer bit depth to the document. Requires Affinity 3.3+.",
+      "description": "Advanced procedural film grain with nine algorithms, dual-engine synthesis, and 17 presets. Includes grain-shaping controls, independent contrast, chroma, polarity, five-point tonal response, 16-bit texture generation, live preview, automatic canvas and artboard fitting, and editable grain layers with saved settings. Requires Affinity 3.3+.",
       "author": "Maxson Richards",
       "email": "maxsonrichards@gmail.com",
       "url": "https://www.instagram.com/maxsonrichards/",
-      "version": "2.0.1",
+      "version": "3.0.2",
       "category": "Effect",
-      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/mr-film-grain.jpg",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/mr-film-grain.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/mr-film-grain.js"
     },
     {
@@ -2081,6 +2081,17 @@
       "url": "https://pedroazambujavarela.net/",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/architecture-shadow.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/architecture-shadow.js"
+    },
+    {
+      "id": "typoclean",
+      "name": "TypoClean",
+      "description": "Applies selectable typographic cleanup rules for Slovak, Czech, and English text. Covers spaces, tabs, quotes, apostrophes, punctuation, dashes, units, abbreviations, titles, superscript ordinals, and non-breaking URLs. Processes selected text frames or the whole document, including linked frames and footnotes, with localized dialogs and a correction summary.",
+      "author": "Lucian Cmorej",
+      "email": "kontakt@abcstudio.sk",
+      "version": "1.0",
+      "category": "Text",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/typoclean.png",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/typoclean.js"
     }
   ]
 }
