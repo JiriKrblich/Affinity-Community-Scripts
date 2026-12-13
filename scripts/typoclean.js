@@ -1,4 +1,4 @@
-// Typographical corrections of Slovak, Czech and English text.
+// TypoClean pre Affinity – typographical corrections of Slovak, Czech and English text
 'use strict';
 const { CompoundCommandBuilder, DocumentCommand } = require('/commands.js');
 const { Document } = require('/document.js');
@@ -7,6 +7,7 @@ const { StoryDelta, SuperSubType } = require('/storydelta.js');
 const { Dialog, DialogResult } = require('/dialog.js');
 const { NodeChildType } = require('affinity:dom');
 
+// §A = všetky druhy medzier, §B = bez pevnej medzery, §C = bez medzery „~."
 const CLS = {
   A: '[~m~>~f~|~S~s~<~/~.~3~4~% ]',
   B: '[~m~>~f~|~s~<~/~.~3~4~% ]',
@@ -270,6 +271,7 @@ const RULES = {
   ["\\<(ftp.|sftp.|ftps.)[0-9a-zA-Z/\\-\\+#$~^&\\[\\]\\.\\?=@_%]+\\>","a",2],
   ["\\<(http[s]?://.*)~.&~.","$1&"],
  ],
+
 };
 
 const GROUPS = [
@@ -308,10 +310,10 @@ GROUPS.forEach(g => { g.cs = CS_LABELS[g.k]; });
 // ---- Anglické pravidlá (skupiny, ktoré v angličtine nahrádzajú slovenské) ----
 const EN = {
  quotes: [
-  ["\"([\\l\\u]|\\d)", "\u201C$1"],
-  ["([\\l\\u]|\\d|[\\.,\\!\\?:;\\)])\"", "$1\u201D"],
-  ["(^|[\\s\\(\\[\u201C])'([\\l\\u])", "$1\u2018$2"],
-  ["([\\l\\u]|\\d|[\\.,\\!\\?:;\\)])'", "$1\u2019"],
+  ["\"([\\l\\u]|\\d)", "“$1"],
+  ["([\\l\\u]|\\d|[\\.,\\!\\?:;\\)])\"", "$1”"],
+  ["(^|[\\s\\(\\[“])'([\\l\\u])", "$1‘$2"],
+  ["([\\l\\u]|\\d|[\\.,\\!\\?:;\\)])'", "$1’"],
  ],
  general: [
   ["§A+([\\.;,\\!\\?~e])", "$1"],
@@ -330,9 +332,9 @@ const EN = {
   ["([\\(\\{\\[])§A+", "$1"],
   ["§A+([\\)\\]\\}])", "$1"],
   ["~6[~m~>~f~|~S~<~/~.~3~4~% ]*(\\d)", "~6~S$1"],
-  ["´", "\u2019"],
-  ["(.)[\u2018`'](ll|LL|[sS]|[tT]|[dD]|[mM]|re|RE|ve|VE)\\>", "$1\u2019$2"],
-  ["(\\s)[\u2018`'](\\d)", "$1\u2019$2"],
+  ["´", "’"],
+  ["(.)[‘`'](ll|LL|[sS]|[tT]|[dD]|[mM]|re|RE|ve|VE)\\>", "$1’$2"],
+  ["(\\s)[‘`'](\\d)", "$1’$2"],
   ["(\\d{4})§A?[-\\-~_~-~~]§A?(\\d{4})", "$1–$2"],
   ["(\\d)[~m~>~f~|~S~s~<~/~.~3~4~% ]+([%‰])", "$1$2"],
  ],
@@ -347,8 +349,8 @@ const EN = {
  ],
  dashEm: [
   ["(\\d)[ ~S]+[-‐‑−–]{1,2}[ ~S]+(\\d)", "$1–$2"],
-  ["[ ~S]+[-‐‑−–—]{1,2}[ ~S]+", "\u2014"],
-  ["([\\l\\u])--([\\l\\u])", "$1\u2014$2"],
+  ["[ ~S]+[-‐‑−–—]{1,2}[ ~S]+", "—"],
+  ["([\\l\\u])--([\\l\\u])", "$1—$2"],
  ],
  dashEn: [
   ["(\\d)[ ~S]+[-‐‑−]{1,2}[ ~S]+(\\d)", "$1–$2"],
@@ -376,7 +378,7 @@ const I18N = {
     title: 'TypoClean – typografické opravy',
     scopeGroup: 'Rozsah a pevná medzera',
     scope: 'Spracovať',
-    scopeItems: ['Vybrané textové rámce (vrátane zreťazených a poznámok)', 'Celý dokument'],
+    scopeItems: ['Vybrané textové rámce (vrátane zreťazených, poznámok a tabuliek)', 'Celý dokument'],
     nbsp: 'Typ pevnej medzery pri jednotkách',
     nbspItems: ['Štandardná', 'Tenká', 'Šestinová'],
     dashStyle: 'Štýl pomlčky',
@@ -393,7 +395,7 @@ const I18N = {
     title: 'TypoClean – typografické opravy',
     scopeGroup: 'Rozsah a pevná mezera',
     scope: 'Zpracovat',
-    scopeItems: ['Vybrané textové rámečky (včetně propojených a poznámek)', 'Celý dokument'],
+    scopeItems: ['Vybrané textové rámečky (včetně propojených, poznámek a tabulek)', 'Celý dokument'],
     nbsp: 'Typ pevné mezery u jednotek',
     nbspItems: ['Standardní', 'Tenká', 'Šestinová'],
     dashStyle: 'Styl pomlčky',
@@ -410,7 +412,7 @@ const I18N = {
     title: 'TypoClean – typographic cleanup',
     scopeGroup: 'Scope and non-breaking space',
     scope: 'Process',
-    scopeItems: ['Selected text frames (incl. linked frames and footnotes)', 'Entire document'],
+    scopeItems: ['Selected text frames (incl. linked frames, footnotes and tables)', 'Entire document'],
     nbsp: 'Non-breaking space type for units',
     nbspItems: ['Standard', 'Thin', 'Sixth-em'],
     dashStyle: 'Dash style',
@@ -433,6 +435,7 @@ const SP = {
 const hex = (ch) => '\\u{' + ch.codePointAt(0).toString(16) + '}';
 const SYNTAX = '^$\\.*+?()[]{}|/';
 
+// InDesign GREP -> JavaScript RegExp (flags gmu)
 function convFind(src) {
   src = src.replace(/§([ABC])/g, (_, k) => CLS[k]);
   let out = '', inCls = false;
@@ -461,6 +464,7 @@ function convFind(src) {
   return new RegExp(out, 'gmu');
 }
 
+// Zmeň-reťazec: ~. = zvolená pevná medzera, ~< = tenká medzera
 function convChange(src, nb) {
   let out = '';
   for (let i = 0; i < src.length; i++) {
@@ -486,6 +490,7 @@ function inUrl(text, pos) {
   return false;
 }
 
+// Vráti zoznam úprav pre text: {begin,end,text} (text) alebo {begin,end,kind} (formátovanie)
 function computeEdits(text, rule, nb) {
   const re = rule.re, edits = [];
   re.lastIndex = 0;
@@ -511,7 +516,8 @@ function compileRules(groupKeys, lang, dashStyle) {
   for (const g of groupKeys)
     for (const r of rulesFor(g, lang, dashStyle)) {
       const src = r[1];
-      list.push({ re: convFind(r[0]), change: (nb) => convChange(src, nb), kind: r[2] || 0, noUrl: g === 'hyph' });
+      // voliteľná medzera „§B?“ nesmie nechať už existujúcu pevnú medzeru, inak by sa pri opakovanom spustení pridávala ďalšia
+      list.push({ re: convFind(r[0].replace(/§B\?/g, '§B?(?!~S)')), change: (nb) => convChange(src, nb), kind: r[2] || 0, noUrl: g === 'hyph' });
     }
   return list;
 }
@@ -533,17 +539,22 @@ function flowOf(node) {
   return [node];
 }
 
-// text celého príbehu (všetky zreťazené rámce); pozície sú absolútne v príbehu
-function getText(anchor) {
+// text celého príbehu (všetky zreťazené rámce) + mapa „index v texte → pozícia v príbehu“.
+// Kotvy (vložená tabuľka, odkaz na poznámku) zaberajú v príbehu jednu pozíciu, ale getText() ich vynecháva,
+// preto sa pozície za nimi posúvajú; mapa to koriguje (map === null = pozície sa zhodujú).
+function readStory(anchor) {
   try {
-    const t = anchor.story.getText();
-    const n = anchor.story.length;
-    if (t.length !== n && t.length + 1 !== n) return null;
-    return t;
+    const s = anchor.story, t = s.getText(), n = s.length;
+    if (t.length === n) return { text: t, map: null };
+    const map = [];
+    let i = 0;
+    for (const g of Array.from(s.glyphs)) { if (g.isCharGlyph) map.push(i); i++; }
+    if (map.length !== t.length) return null;
+    return { text: t, map };
   } catch (e) { return null; }
 }
 
-// poznámky pod čiarou sú skryté potomkovia rámca typu StoryPin; každá má vlastný príbeh
+// poznámky pod čiarou a vložené tabuľky sú skryté potomkovia rámca typu StoryPin; každá má vlastný príbeh
 function notesOf(frame) {
   const res = [];
   try {
@@ -552,11 +563,11 @@ function notesOf(frame) {
   return res;
 }
 
-// každý príbeh je zastúpený jedným (prvým) rámcom, zreťazené rámce sa neopakujú; pridávajú sa aj poznámky pod čiarou
+// každý príbeh je zastúpený jedným (prvým) rámcom, zreťazené rámce sa neopakujú; pridávajú sa aj poznámky a vložené tabuľky; samostatné tabuľky sú bežné textové uzly
 function collectFrames(doc, wholeDoc) {
   const seen = new Set(), anchors = [];
   const add = (n) => {
-    if (!n.isTextNode || n.isTableTextNode) return;
+    if (!n.isTextNode) return;
     const fl = flowOf(n);
     const ids = fl.map(f => String(f.nodeId));
     if (ids.some(id => seen.has(id))) return;
@@ -575,21 +586,30 @@ function collectFrames(doc, wholeDoc) {
 }
 
 function processFrame(doc, node, rules, nb, stats) {
-  const base = 0;
   for (const rule of rules) {
-    const text = getText(node);
-    if (text === null) { stats.skipped++; return; }
+    const st = readStory(node);
+    if (st === null) { stats.skipped++; return; }
+    const { text, map } = st;
     const edits = computeEdits(text, rule, nb);
     if (!edits.length) continue;
     const b = CompoundCommandBuilder.create();
+    let applied = 0;
     for (let i = edits.length - 1; i >= 0; i--) {
-      const x = edits[i], s = sel(doc, node, base + x.begin, base + x.end);
+      const x = edits[i];
+      let p0 = x.begin, p1 = x.end;
+      if (map) {
+        if (x.end > x.begin) { p0 = map[x.begin]; p1 = map[x.end - 1] + 1; if (p1 - p0 !== x.end - x.begin) continue; }
+        else { p0 = p1 = x.begin < map.length ? map[x.begin] : map[map.length - 1] + 1; }
+      }
+      const s = sel(doc, node, p0, p1);
       if (x.kind === 1) b.addCommand(DocumentCommand.createFormatText(s, StoryDelta.createSuperSubType(SuperSubType.Superscript)));
       else if (x.kind === 2) b.addCommand(DocumentCommand.createFormatText(s, StoryDelta.createIsNoBreak(true)));
       else b.addCommand(DocumentCommand.createSetText(s, x.text));
+      applied++;
     }
+    if (!applied) continue;
     doc.executeCommand(b.createCommand());
-    stats.count += edits.length;
+    stats.count += applied;
   }
 }
 

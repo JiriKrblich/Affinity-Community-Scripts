@@ -1,6 +1,6 @@
 {
   "repository": "Affinity Community Scripts",
-  "last_updated": "2026-12-11",
+  "last_updated": "2026-12-13",
   "scripts": [
     {
       "id": "markdown_import_to_text_frame",
@@ -2085,13 +2085,24 @@
     {
       "id": "typoclean",
       "name": "TypoClean",
-      "description": "Applies selectable typographic cleanup rules for Slovak, Czech, and English text. Covers spaces, tabs, quotes, apostrophes, punctuation, dashes, units, abbreviations, titles, superscript ordinals, and non-breaking URLs. Processes selected text frames or the whole document, including linked frames and footnotes, with localized dialogs and a correction summary.",
+      "description": "Applies selectable typographic cleanup rules for Slovak, Czech, and English text. Covers spaces, tabs, quotes, apostrophes, punctuation, dashes, units, abbreviations, titles, superscript ordinals, and non-breaking URLs. Processes selected text frames or the whole document, including linked frames, footnotes, and tables, with localized dialogs and a correction summary.",
+      "author": "Lucian Cmorej",
+      "email": "kontakt@abcstudio.sk",
+      "version": "1.0.1",
+      "category": "Text",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/typoclean.png",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/typoclean.js"
+    },
+    {
+      "id": "select-all-notes",
+      "name": "Select All Notes",
+      "description": "Selects the full text of footnotes, endnotes, and/or sidenotes throughout the active document for bulk restyling. Choose note types in an English dialog and receive a count of the notes selected. Sidenotes are distinguished from footnotes by their position relative to the host text frame.",
       "author": "Lucian Cmorej",
       "email": "kontakt@abcstudio.sk",
       "version": "1.0",
       "category": "Text",
-      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/typoclean.png",
-      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/typoclean.js"
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/select-all-notes.png",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/select-all-notes.js"
     }
   ]
 }
