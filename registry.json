@@ -1,6 +1,6 @@
 {
   "repository": "Affinity Community Scripts",
-  "last_updated": "2026-12-13",
+  "last_updated": "2026-12-18",
   "scripts": [
     {
       "id": "markdown_import_to_text_frame",
@@ -2103,6 +2103,28 @@
       "category": "Text",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/select-all-notes.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/select-all-notes.js"
+    },
+    {
+      "id": "table-of-contents-to-artboards",
+      "name": "Table of Contents to Artboards",
+      "description": "Creates one artboard per outline heading, with a title and body text. Detects Markdown headings, numbered headings, or short lines; converts inline Markdown formatting, lists, and quotations. Includes artboard dimensions, automatic body-text sizing, and overflow reporting. Requires an open document.",
+      "author": "Adonfff",
+      "url": "https://adonfff.com",
+      "version": "1.1",
+      "category": "Artboards",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/table-of-contents-to-artboards.jpg",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/Table-of-contents-to-arboards-Affinity-Script.js"
+    },
+    {
+      "id": "reddprime-offset-path-pro",
+      "name": "Reddprime Offset Path Pro",
+      "description": "Creates inward or outward offsets from vector objects and shapes with Round, Miter, or Bevel joins and live preview. Includes multiple offset copies, miter limit, sticker mode, separate curves, original preservation or replacement, and solid fill presets. Convert text to curves before use. For Affinity 3.3+.",
+      "author": "Mitchell Horn",
+      "url": "https://www.mitchellhorn.co.uk",
+      "version": "2.4",
+      "category": "Object",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/reddprime-offset-path-pro.jpg",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/Reddprime-Offset-Path-Pro.js"
     }
   ]
 }
