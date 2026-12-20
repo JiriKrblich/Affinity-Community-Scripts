@@ -4,10 +4,10 @@ const {createHash} = require('node:crypto');
 const assert = require('node:assert/strict');
 const {setTimeout: wait} = require('node:timers/promises');
 const gh = (...args) => execFileSync('gh', args, {encoding:'utf8'});
-const tag = 'pilot-' + process.env.GITHUB_RUN_ID + '-' + process.env.GITHUB_RUN_ATTEMPT;
+const tag = process.env.PILOT_TAG || 'pilot-' + process.env.GITHUB_RUN_ID + '-' + process.env.GITHUB_RUN_ATTEMPT;
 const scripts = catalog().slice(0,5);
 assert.equal(scripts.length, 5);
-gh('release','create',tag,'--target',process.env.GITHUB_SHA,'--prerelease',
+if (!process.env.PILOT_TAG) gh('release','create',tag,'--target',process.env.GITHUB_SHA,'--prerelease',
    '--title','Download counter test (ignore)','--notes','Excluded from catalog statistics.',
    ...scripts.map(s => s.path));
 
@@ -19,7 +19,7 @@ function counts() {
 
 async function pilot() {
   console.log('Baseline', counts());
-  for (const [i,s] of scripts.entries()) {
+  if (!process.env.PILOT_TAG) for (const [i,s] of scripts.entries()) {
     const url = 'https://github.com/'+repo+'/releases/download/'+tag+'/'+s.path.slice(8);
     const method = i === 0 ? 'HEAD' : 'GET';
     for (let j=0; j < (i===2 ? 2 : 1); j++) {
@@ -30,8 +30,8 @@ async function pilot() {
       }
     }
   }
-  for (let i=0; i<20; i++) {
-    await wait(6000);
+  for (let i=0; i<60; i++) {
+    await wait(20000);
     const values = counts();
     console.log('HEAD, GET, two GETs, GET, GET:',values);
     if (values.slice(1).every(n => n>0)) return;

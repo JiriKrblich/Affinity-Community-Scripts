@@ -8,11 +8,12 @@ permissions:
 jobs:
   pilot:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - run: node tools/pilot.cjs
         env:
+          PILOT_TAG: pilot-50659523473-1
           GH_TOKEN: ${{ github.token }}
