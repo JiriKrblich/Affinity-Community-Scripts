@@ -18,6 +18,7 @@ function catalog(scripts = require('../registry.json').scripts) {
     for (const value of [id, version]) {
       assert(typeof value === 'string' && /^[a-zA-Z0-9_][\w.-]*$/.test(value), String(value));
     }
+    assert(/^\d+(\.\d+)*$/.test(version),version);
     const filename = url.slice(raw.length);
     assert(url.startsWith(raw) && files.has(filename) && filename.endsWith('.js'), url);
     assert(!ids.has(id) && !urls.has(url), 'Duplicate ' + id);

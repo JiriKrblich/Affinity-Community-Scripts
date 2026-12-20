@@ -1,0 +1,17 @@
+name: Validate community scripts
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node --test tools/*.test.cjs
+      - run: |
+          if git ls-remote --exit-code origin refs/heads/distribution; then
+            curl -fsSL https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/distribution/distribution.json -o "$RUNNER_TEMP/previous.json"
+            node -e "require('./tools/distribution.cjs').plan(require('./tools/catalog.cjs').catalog(),require(process.env.RUNNER_TEMP+'/previous.json').history)"
+          fi
