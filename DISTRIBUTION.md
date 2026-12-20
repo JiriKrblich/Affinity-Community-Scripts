@@ -19,7 +19,7 @@ Do not delete historical releases or the distribution branch. The branch holds
 distribution.json with the current entries, version history and daily counts.
 The workflow uses the built-in job token. A pull request gets read access only.
 
-A scheduled run every six hours reconciles the catalog and counters. Missing
+A scheduled run every two hours reconciles the catalog and counters. Missing
 assets, mismatched digests or decreasing counts stop the refresh. The previous
 index stays available. If a scheduled run is disabled, use the manual workflow
 on main to resume updates.

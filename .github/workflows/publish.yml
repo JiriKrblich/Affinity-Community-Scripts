@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths: ['registry.json', 'scripts/**', 'tools/**', '.github/workflows/publish.yml']
   schedule:
-    - cron: '17 */6 * * *'
+    - cron: '17 */2 * * *'
   workflow_dispatch:
 permissions:
   contents: write
