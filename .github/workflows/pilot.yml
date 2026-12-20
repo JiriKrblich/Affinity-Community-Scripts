@@ -1,0 +1,18 @@
+name: Download pilot
+on:
+  push:
+    branches: [codex/distribution]
+    paths: ['tools/pilot.cjs', '.github/workflows/pilot.yml']
+permissions:
+  contents: write
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node tools/pilot.cjs
+        env:
+          GH_TOKEN: ${{ github.token }}
