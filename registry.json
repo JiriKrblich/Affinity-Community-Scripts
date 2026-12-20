@@ -1281,7 +1281,7 @@
       "version": "1.0.0",
       "category": "Object",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/normalmapmaker.jpg",
-      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/exportallopenfilesasjpeg.js"
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/normalmapmaker.js"
     },
     {
       "id": "colorcard",
@@ -1420,7 +1420,7 @@
       "version": "1.0.2",
       "category": "Artboards",
       "image":"https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/covnerttoartboards.png",
-      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/covnerttoartboards.js"
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/converttoarboards.js"
     },
     {
       "id": "BBoxMaker",
