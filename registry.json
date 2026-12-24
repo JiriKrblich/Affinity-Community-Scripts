@@ -2085,10 +2085,10 @@
     {
       "id": "typoclean",
       "name": "TypoClean",
-      "description": "Applies selectable typographic cleanup rules for Slovak, Czech, and English text. Covers spaces, tabs, quotes, apostrophes, punctuation, dashes, units, abbreviations, titles, superscript ordinals, and non-breaking URLs. Processes selected text frames or the whole document, including linked frames, footnotes, and tables, with localized dialogs and a correction summary.",
+      "description": "Applies selectable typographic cleanup rules for Slovak, Czech, and English text. Covers spaces, tabs, quotes, apostrophes, punctuation, dashes, units, abbreviations, titles, superscript ordinals, and non-breaking URLs. Processes selected text frames or the whole document, including linked frames, footnotes, and tables, with localized dialogs and a correction summary. Handles emoji and embedded-anchor positions and switches spreads when processing linked text.",
       "author": "Lucian Cmorej",
       "email": "kontakt@abcstudio.sk",
-      "version": "1.0.1",
+      "version": "2.0.0",
       "category": "Text",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/typoclean.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/typoclean.js"

@@ -1,4 +1,4 @@
-// TypoClean pre Affinity – typographical corrections of Slovak, Czech and English text
+// TypoClean 2.0.0 – typographic cleanup for Slovak, Czech and English text
 'use strict';
 const { CompoundCommandBuilder, DocumentCommand } = require('/commands.js');
 const { Document } = require('/document.js');
@@ -435,7 +435,7 @@ const SP = {
 const hex = (ch) => '\\u{' + ch.codePointAt(0).toString(16) + '}';
 const SYNTAX = '^$\\.*+?()[]{}|/';
 
-// InDesign GREP -> JavaScript RegExp (flags gmu)
+// GREP-style pattern -> JavaScript RegExp (flags gmu)
 function convFind(src) {
   src = src.replace(/§([ABC])/g, (_, k) => CLS[k]);
   let out = '', inCls = false;
@@ -540,21 +540,41 @@ function flowOf(node) {
 }
 
 // text celého príbehu (všetky zreťazené rámce) + mapa „index v texte → pozícia v príbehu“.
-// Kotvy (vložená tabuľka, odkaz na poznámku) zaberajú v príbehu jednu pozíciu, ale getText() ich vynecháva,
-// preto sa pozície za nimi posúvajú; mapa to koriguje (map === null = pozície sa zhodujú).
+// 1) Kotvy (vložená tabuľka, odkaz na poznámku) zaberajú v príbehu jednu pozíciu, ale getText() ich vynecháva.
+// 2) Znak mimo základnej roviny (napr. emoji) má v texte JS dĺžku 2, v príbehu je to jedna pozícia.
+// Obe odchýlky posúvajú pozície za sebou, preto sa používa mapa (charPos === null = pozície sa zhodujú).
 function readStory(anchor) {
   try {
     const s = anchor.story, t = s.getText(), n = s.length;
-    if (t.length === n) return { text: t, map: null };
-    const map = [];
+    if (t.length === n && !/[\uD800-\uDBFF]/.test(t)) return { text: t, charPos: null };
+    const charPos = [];
     let i = 0;
-    for (const g of Array.from(s.glyphs)) { if (g.isCharGlyph) map.push(i); i++; }
-    if (map.length !== t.length) return null;
-    return { text: t, map };
+    for (const g of Array.from(s.glyphs)) { if (g.isCharGlyph) charPos.push(i); i++; }
+    const cps = Array.from(t);
+    if (cps.length !== charPos.length) return null;
+    const cpOf = new Array(t.length);
+    let u = 0;
+    for (let k = 0; k < cps.length; k++) for (let j = 0; j < cps[k].length; j++) cpOf[u++] = k;
+    return { text: t, charPos, cpOf };
   } catch (e) { return null; }
 }
 
-// poznámky pod čiarou a vložené tabuľky sú skryté potomkovia rámca typu StoryPin; každá má vlastný príbeh
+// rozsah [b,e) v texte -> rozsah pozícií v príbehu (null = úpravu treba preskočiť: zasahuje kotvu alebo polovicu páru)
+function mapRange(st, b, e) {
+  if (!st.charPos) return [b, e];
+  const { charPos, cpOf, text } = st;
+  const split = (u) => u > 0 && u < text.length && cpOf[u] === cpOf[u - 1];
+  if (split(b) || split(e)) return null;
+  if (e === b) {
+    const p = b < text.length ? charPos[cpOf[b]] : (charPos.length ? charPos[charPos.length - 1] + 1 : 0);
+    return [p, p];
+  }
+  const k0 = cpOf[b], k1 = cpOf[e - 1], p0 = charPos[k0], p1 = charPos[k1] + 1;
+  if (p1 - p0 !== k1 - k0 + 1) return null;
+  return [p0, p1];
+}
+
+// poznámky pod čiarou sú skryté potomkovia rámca typu StoryPin; každá má vlastný príbeh
 function notesOf(frame) {
   const res = [];
   try {
@@ -563,45 +583,59 @@ function notesOf(frame) {
   return res;
 }
 
-// každý príbeh je zastúpený jedným (prvým) rámcom, zreťazené rámce sa neopakujú; pridávajú sa aj poznámky a vložené tabuľky; samostatné tabuľky sú bežné textové uzly
+// každý príbeh je zastúpený jedným záznamom {node, fl, ref}: fl = zreťazené rámce, ref = rámec, podľa ktorého sa určuje spread (pre poznámky a vložené tabuľky)
 function collectFrames(doc, wholeDoc) {
-  const seen = new Set(), anchors = [];
-  const add = (n) => {
+  const seen = new Set(), items = [];
+  const add = (n, ref) => {
     if (!n.isTextNode) return;
     const fl = flowOf(n);
     const ids = fl.map(f => String(f.nodeId));
     if (ids.some(id => seen.has(id))) return;
     ids.forEach(id => seen.add(id));
-    anchors.push(fl[0]);
-    for (const f of fl) for (const note of notesOf(f)) add(note);
+    items.push({ node: fl[0], fl, ref: ref || null });
+    for (const f of fl) for (const note of notesOf(f)) add(note, ref || f);
   };
   if (!wholeDoc) {
-    for (const n of doc.selection.nodes.toArray()) add(n);
-    return anchors;
+    for (const n of doc.selection.nodes.toArray()) add(n, null);
+    return items;
   }
   (function walk(x) {
-    for (let c = x.firstChild; c; c = c.nextSibling) { add(c); walk(c); }
+    for (let c = x.firstChild; c; c = c.nextSibling) { add(c, null); walk(c); }
   })(doc.rootNode);
-  return anchors;
+  return items;
 }
 
-function processFrame(doc, node, rules, nb, stats) {
+// úpravy textu fungujú len na uzloch aktuálneho spreadu (inak COMMAND_FAILED); zreťazený text môže ležať na viacerých spreadoch
+function sameNode(a, b) {
+  try { return !!a && !!b && String(a.nodeId) === String(b.nodeId); } catch (e) { return false; }
+}
+function spreadOf(n) { try { return n.spread || null; } catch (e) { return null; } }
+function setSpread(doc, sp) {
+  if (!sp || sameNode(doc.currentSpread, sp)) return;
+  try { doc.executeCommand(DocumentCommand.createSetCurrentSpread(sp)); } catch (e) { }
+}
+// vráti uzol, cez ktorý sa bude upravovať príbeh (a podľa potreby prepne spread)
+function editNodeFor(doc, item) {
+  if (item.ref) { setSpread(doc, spreadOf(item.ref)); return item.node; }
+  for (const f of item.fl) if (sameNode(spreadOf(f), doc.currentSpread)) return f;
+  setSpread(doc, spreadOf(item.fl[0]));
+  return item.fl[0];
+}
+
+function processFrame(doc, item, rules, nb, stats) {
+  const node = editNodeFor(doc, item);
   for (const rule of rules) {
     const st = readStory(node);
     if (st === null) { stats.skipped++; return; }
-    const { text, map } = st;
-    const edits = computeEdits(text, rule, nb);
+    const edits = computeEdits(st.text, rule, nb);
     if (!edits.length) continue;
     const b = CompoundCommandBuilder.create();
     let applied = 0;
     for (let i = edits.length - 1; i >= 0; i--) {
       const x = edits[i];
-      let p0 = x.begin, p1 = x.end;
-      if (map) {
-        if (x.end > x.begin) { p0 = map[x.begin]; p1 = map[x.end - 1] + 1; if (p1 - p0 !== x.end - x.begin) continue; }
-        else { p0 = p1 = x.begin < map.length ? map[x.begin] : map[map.length - 1] + 1; }
-      }
-      const s = sel(doc, node, p0, p1);
+      const r = mapRange(st, x.begin, x.end);
+      if (!r) continue;
+      const s = sel(doc, node, r[0], r[1]);
       if (x.kind === 1) b.addCommand(DocumentCommand.createFormatText(s, StoryDelta.createSuperSubType(SuperSubType.Superscript)));
       else if (x.kind === 2) b.addCommand(DocumentCommand.createFormatText(s, StoryDelta.createIsNoBreak(true)));
       else b.addCommand(DocumentCommand.createSetText(s, x.text));
@@ -652,9 +686,12 @@ function run(doc, wholeDoc, nb, keys, lang, dashStyle) {
   if (!frames.length) { alert(wholeDoc ? t.noText : t.pickFrame); return; }
   const rules = compileRules(keys, lang, dashStyle);
   const stats = { count: 0, skipped: 0 };
+  let origSpread = null;
+  try { origSpread = doc.currentSpread; } catch (e) { }
   for (const f of frames) {
     try { processFrame(doc, f, rules, nb, stats); } catch (e) { console.log('Error: ' + e); stats.skipped++; }
   }
+  setSpread(doc, origSpread);
   alert((stats.count ? t.done(stats.count) : t.none) + (stats.skipped ? t.skipped(stats.skipped) : ''));
 }
 
