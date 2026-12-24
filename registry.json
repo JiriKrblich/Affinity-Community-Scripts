@@ -2135,6 +2135,15 @@
       "category": "Export",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/export-pdf-as-separate-pages.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/export-pdf-as-separate-pages.js"
+    },
+    {
+      "id": "turbulent-displacement",
+      "name": "Turbulent Displacement",
+      "description": "Applies seeded turbulent displacement to selected editable vector curves, creating editable Bezier copies while preserving the originals. Includes amount, size, seed, and live preview. Filled shapes can develop holes and split into separate regions. Expand strokes first to distort their outlines. Limited to 4,096 output nodes per displacement. Dialog and error messages are German.",
+      "author": "Nerdbert",
+      "version": "1.1.2",
+      "category": "Effect",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/turbulent-displacement.js"
     }
   ]
 }
