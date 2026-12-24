@@ -1,4 +1,4 @@
-// Transfer Fills and Strokes v22
+// Transfer Fills and Strokes v24
 // Transfers fills and/or strokes from a "base" group (fewer objects) to a "target" group
 // (more objects), including HSL colour jitter and optional geometry jitter.
 // v2-v8: anchor undo, bitmap jitter in JS, subgroups, opacity jitter, seed, presets,
@@ -11,6 +11,19 @@
 // v20: GUI split into tabs (pages), as in "Transform Objects" v8.
 // v21: Affinity 3.3.3 - toColour() for gradient stops.
 //
+// v24: robust undo (as Replace Objects v13 / Power Duplicate): preview, cancel and recalculation
+//      on OK undo exactly the commands executed by the script itself (one pass = one history
+//      step) instead of rewinding to a remembered history position. With a full history
+//      doc.history.position stops counting - v23 then undid nothing: the preview stayed, the
+//      next pass worked on already changed objects, and Cancel did nothing.
+//
+// v23: stroke width as in Power Duplicate v63 / Form on Path v55 (tab 3, group "Stroke"):
+//      Scale stroke / Keep constant / Use object setting (default = previous behaviour).
+//      Works with the size jitter of the geometry jitter: the command sets the VISIBLE width,
+//      starting from the effective width before the jitter; factor = size jitter factor.
+//      Also works for artistic/frame text (stroke lives in the glyph attributes). Only the
+//      width is set - a transferred line style (dash, caps etc.) is kept.
+//
 // v22: FIX gradient/bitmap position for text and anchored fills:
 //      - text->text and shape->text copied the source fill transform unchanged
 //        -> the gradient sat at the source position (outside the target).
@@ -22,7 +35,7 @@
 //      Normal shape->shape transfer is unchanged.
 (function () {
     const { Document } = require('/document');
-    const { Selection } = require('/selections');
+    const { Selection, TextSelection } = require('/selections');
     const { DocumentCommand, CompoundCommandBuilder } = require('/commands');
     const { Colour, Gradient } = require('/colours');
     const { FillDescriptor, SolidFill, GradientFill, HatchFill, BitmapFill, FillType } = require('/fills');
@@ -31,17 +44,20 @@
     const { Dialog, DialogResult, UnitType } = require('/dialog');
     const { app } = require('/application');
     const { StoryDelta } = require('/storydelta');
+    const { LineStyleMask } = require('/linestyle');
+    const storyMod = require('/story');
 
     const TITLE = 'Transfer Fills and Strokes';
     const doc = Document.current;
     if (!doc) { app.alert('No document open.', TITLE); return; }
 
+    // v24: run() returns the number of executed history steps (0 or 1)
     function makeBatch() {
         const builder = CompoundCommandBuilder.create();
         let count = 0;
         return {
             add(cmd) { builder.addCommand(cmd); count++; },
-            run() { if (count > 0) doc.executeCommand(builder.createCommand()); return count; }
+            run() { if (count > 0) { doc.executeCommand(builder.createCommand()); return 1; } return 0; }
         };
     }
 
@@ -432,6 +448,55 @@
         batch.add(DocumentCommand.createSetLineStyleDescriptor(dstNode.selfSelection, newLsd));
     }
 
+    // ---------- v23: stroke width (as Power Duplicate v63 / Form on Path v55) ----------
+    // 0 = Scale stroke, 1 = Keep constant, 2 = Use object setting (default = previous behaviour)
+    const STROKE_DEF = 2;
+    const StoryRangeCls = storyMod.StoryRange || (storyMod.Story && storyMod.Story.Range);
+    function nodeScale(node) { try { const m = nodeToSpreadM(node); return Math.sqrt(Math.abs(m[0] * m[4] - m[1] * m[3])); } catch (e) { return 1; } }
+    // The command sets the VISIBLE (effective) width (width only, mask Weight);
+    // starting point is the effective width before the jitter. Queued AFTER the transform.
+    function addStrokeWeight(batch, node, mode, s) {
+        if (mode !== 0 && mode !== 1) return 0;
+        if (!(s > 0) || Math.abs(s - 1) < 1e-4) return 0;
+        if (isTextNode(node)) return addTextStrokeWeight(batch, node, mode, s);
+        let li = null; try { li = node.lineStyleInterface; } catch (e) { /* no stroke */ }
+        if (!li) return 0;
+        try { if (!li.isLineStyleVisible) return 0; } catch (e) { /* ignore */ }
+        let lsd = null; try { lsd = li.lineStyleDescriptor; } catch (e) { /* ignore */ }
+        if (!lsd) return 0;
+        let w0 = 0; try { w0 = lsd.lineStyle.weight; } catch (e) { /* ignore */ }
+        if (!(w0 > 0)) return 0;
+        let e0 = w0; try { const ew = lsd.effectiveWeight(li.domainTransform, li.scalarDomainTransform); if (ew > 0) e0 = ew; } catch (e) { /* ignore */ }
+        const f = ((mode === 0) ? e0 * s : e0) / w0;
+        try { batch.add(DocumentCommand.createSetLineStyleDescriptor(Selection.create(doc, [node]), lsd.cloneScaled(f), { lineStyleMask: LineStyleMask.Weight })); return 1; } catch (e) { return 0; }
+    }
+    // Text: the stroke lives in the glyph attributes (per character range); the formatting command
+    // sets the VISIBLE width w0 x f. With "Scale with object" the visible starting width is
+    // w0 x the object's scale, otherwise w0.
+    function addTextStrokeWeight(batch, node, mode, s) {
+        const runs = []; try { for (const r of node.story.glyphAttRuns) runs.push(r); } catch (e) { return 0; }
+        const lsO = nodeScale(node);
+        let n = 0;
+        for (const r of runs) {
+            let ga = null, lsd = null; try { ga = r.glyphAtts; lsd = ga.lineStyleDescriptor; } catch (e) { /* ignore */ }
+            if (!lsd) continue;
+            let w0 = 0; try { w0 = lsd.lineStyle.weight; } catch (e) { /* ignore */ }
+            if (!(w0 > 0)) continue;
+            try { const pf = ga.penFill.fill; if ((pf[Symbol.toStringTag] || pf.constructor.name) === 'NoFill') continue; } catch (e) { /* ignore */ }
+            let sc = false; try { sc = !!lsd.isScale; } catch (e) { /* ignore */ }
+            const e0 = sc ? w0 * lsO : w0;
+            const f = ((mode === 0) ? e0 * s : e0) / w0;
+            if (!(f > 0) || Math.abs(f - 1) < 1e-4) continue;
+            try {
+                let sel;
+                if (runs.length === 1) sel = Selection.create(doc, [node]);
+                else { sel = Selection.create(doc, node); sel.addSubSelectionForNode(node, TextSelection.create([new StoryRangeCls(r.begin, r.end)])); }
+                batch.add(DocumentCommand.createFormatText(sel, StoryDelta.createGlyphLineStyleDescriptor(lsd.cloneScaled(f)))); n++;
+            } catch (e) { console.log('Text stroke: ' + e); }
+        }
+        return n;
+    }
+
     function buildMapping(nSrc, nDst, mode) {
         const map = [];
         if (mode === 0) {
@@ -548,6 +613,10 @@
     const edPosXMax = gPos.addUnitValueEditor('X Max', UnitType.Pixel, UnitType.Pixel, null); edPosXMax.value = 0;
     const edPosYMin = gPos.addUnitValueEditor('Y Min', UnitType.Pixel, UnitType.Pixel, null); edPosYMin.value = 0;
     const edPosYMax = gPos.addUnitValueEditor('Y Max', UnitType.Pixel, UnitType.Pixel, null); edPosYMax.value = 0;
+    // v23: stroke width
+    const gKontur = pageGroup(2, cA, 'Stroke');
+    const cbStroke = gKontur.addComboBox('Stroke width', ['Scale stroke', 'Keep constant', 'Use object setting'], STROKE_DEF);
+    try { cbStroke.selectedIndex = STROKE_DEF; } catch (e) { /* ignore */ }
     const gRot = pageGroup(2, cB, 'Rotation (°)');
     const edRotMin = gRot.addUnitValueEditor('Min', UnitType.Degree, UnitType.Degree, null, -360, 360); edRotMin.value = 0;
     const edRotMax = gRot.addUnitValueEditor('Max', UnitType.Degree, UnitType.Degree, null, -360, 360); edRotMax.value = 0;
@@ -573,6 +642,8 @@
     showPage(0);
     try { rNav.setOnValueChangedHandler(() => { showPage(rNav.selectedIndex); }); } catch (e) { /* ignore */ }
 
+    function readStroke() { let i = STROKE_DEF; try { i = cbStroke.selectedIndex; } catch (e) { /* ignore */ } return (i === 0 || i === 1 || i === 2) ? i : STROKE_DEF; }
+
     function readParams() {
         return {
             mode: rgMode.selectedIndex,
@@ -595,7 +666,8 @@
             alignColor: cbAlignColor.value,
             alignLum: cbAlignLum.value,
             alignSat: cbAlignSat.value,
-            allowShapeToText: cbShapeToText.value
+            allowShapeToText: cbShapeToText.value,
+            strokeMode: readStroke()
         };
     }
 
@@ -645,6 +717,7 @@
         if (p.alignLum != null) cbAlignLum.value = p.alignLum;
         if (p.alignSat != null) cbAlignSat.value = p.alignSat;
         if (p.allowShapeToText != null) cbShapeToText.value = p.allowShapeToText;
+        try { cbStroke.selectedIndex = (p.strokeMode != null) ? p.strokeMode : STROKE_DEF; } catch (e) { /* ignore */ }
     }
 
     function getPresetDir() {
@@ -682,6 +755,7 @@
     }
 
     // ---------- Apply (everything in ONE CompoundCommand) ----------
+    // v24: returns { skipped, steps } - steps = number of history steps created
     function doApply(p) {
         setSeed(p.seed);
         const batch = makeBatch();
@@ -762,38 +836,49 @@
                     const dSizePx = rand(p.sizePxMin, p.sizePxMax);
                     const dSizePct = rand(p.sizePctMin, p.sizePctMax);
                     const scaleFactor = (1 + dSizePct / 100) * (1 + (refDim > 0 ? dSizePx / refDim : 0));
-                    addGeoJitter(batch, dst, dxPx, dyPx, dRot, scaleFactor);
+                    const moved = addGeoJitter(batch, dst, dxPx, dyPx, dRot, scaleFactor);
+                    // v23: stroke width after the transform (same compound)
+                    if (moved && (p.strokeMode === 0 || p.strokeMode === 1)) {
+                        try { addStrokeWeight(batch, dst, p.strokeMode, Math.abs(scaleFactor)); } catch (e4) { /* stroke stays */ }
+                    }
                 }
             } catch (e) {
                 skipped++;
             }
         }
-        batch.run();
-        return skipped;
-    }
-
-    const basePos = doc.history.position;
-    function undoToBase() {
-        let guard = 0;
-        while (doc.history.position > basePos && guard++ < 100000) {
-            doc.history.undo();
+        // v24: one compound = one history step; if execution fails, a step that was created
+        // anyway is undone right away
+        const pos0 = doc.history.position;
+        let steps = 0;
+        try { steps = batch.run(); }
+        catch (e) {
+            if (doc.history.position > pos0) { try { doc.history.undo(); } catch (e2) { /* ignore */ } }
+            throw e;
         }
+        return { skipped, steps };
     }
 
+    // ---------- v24: undo via counted own steps ----------
+    // Undoes exactly the steps of the last pass - independent of doc.history.position,
+    // which stops counting with a full history.
+    let previewSteps = 0;
     let hasPreviewed = false;
     let previewKey = null;
 
+    function undoPreview() {
+        for (let i = 0; i < previewSteps; i++) { try { doc.history.undo(); } catch (e) { break; } }
+        previewSteps = 0; hasPreviewed = false; previewKey = null;
+    }
+
     function updatePreview() {
-        undoToBase();
-        hasPreviewed = false;
-        previewKey = null;
+        undoPreview();
         try {
             const p = fixMinMax(readParams());
-            doApply(p);
+            const r = doApply(p);
+            previewSteps = r.steps;
             hasPreviewed = true;
             previewKey = JSON.stringify(p);
         } catch (e) {
-            undoToBase();
             app.alert('Error: ' + e.message, TITLE);
         }
     }
@@ -805,16 +890,15 @@
     const result = dlg.runModal();
 
     if (!result || result.value === DialogResult.Cancel.value) {
-        undoToBase();
+        undoPreview();
     } else {
         const p = fixMinMax(readParams());
         if (!(hasPreviewed && previewKey === JSON.stringify(p))) {
-            if (hasPreviewed) undoToBase();
+            undoPreview();
             try {
-                const skipped = doApply(p);
-                if (skipped > 0) app.alert(skipped + ' object(s) could not be processed and were skipped.', TITLE);
+                const r = doApply(p);
+                if (r.skipped > 0) app.alert(r.skipped + ' object(s) could not be processed and were skipped.', TITLE);
             } catch (e) {
-                undoToBase();
                 app.alert('Error: ' + e.message, TITLE);
             }
         }

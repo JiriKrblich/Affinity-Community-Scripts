@@ -1,4 +1,4 @@
-// Randomize Objects v13 (EN)
+// Randomize Objects v14 (EN)
 // Applies random jitter directly to the currently selected objects (a group of objects OR
 // single objects, also mixed). There is NO transfer between two groups - each object keeps
 // its own shape/fill/stroke, only the values are varied randomly:
@@ -13,6 +13,13 @@
 // v11: GUI split into tabs (pages), as in "Transform Objects" v8.
 // v12: Affinity 3.3.3 - toColour() for gradient stops.
 //
+// v14: stroke width as in Power Duplicate v63 / Form on Path v55 (tab 3, group "Stroke"):
+//      Scale stroke / Keep constant / Use object setting (default = previous behaviour).
+//      Works with the geometry jitter: the command sets the VISIBLE width, starting from the
+//      effective width before the jitter; factor = geometric mean of the jitter scaling.
+//      Also works for artistic/frame text (stroke lives in the glyph attributes) and, with
+//      "group as one object", for all objects in the group. Still ONE history step.
+//
 // v13: robust preview and performance (result unchanged, compared live against v12):
 //   • Native preview (executeCommand(cmd, true)) instead of real execution and rewinding - the
 //     history stays untouched. v12 rewound to the start position; with a full history the
@@ -26,7 +33,7 @@
 //   • The selection is only reset if it actually changed (no superfluous history entry).
 (function () {
     const { Document } = require('/document');
-    const { Selection } = require('/selections');
+    const { Selection, TextSelection } = require('/selections');
     const { DocumentCommand, CompoundCommandBuilder } = require('/commands');
     const { Colour, Gradient } = require('/colours');
     const { FillDescriptor, SolidFill, GradientFill, HatchFill, BitmapFill, FillType } = require('/fills');
@@ -35,6 +42,8 @@
     const { Dialog, DialogResult, UnitType } = require('/dialog');
     const { app } = require('/application');
     const { StoryDelta } = require('/storydelta');
+    const { LineStyleMask } = require('/linestyle');
+    const storyMod = require('/story');
 
     const TITLE = 'Randomize Objects';
     const doc = Document.current;
@@ -218,9 +227,10 @@
     // v13: as v12, but with the spread matrix (createTransform works in spread coordinates).
     // v12 used the parent-local matrix - with a rotated parent group of unequal X/Y size,
     // rotation/size were distorted. Identical for unrotated/uniformly scaled groups.
+    // v14: returns the applied transform (for the stroke width) or null.
     function addGeoJitter(batch, base, dxPx, dyPx, dRotDeg, scaleFactorX, scaleFactorY) {
         if (dxPx === 0 && dyPx === 0 && dRotDeg === 0 &&
-            Math.abs(scaleFactorX - 1) < 1e-9 && Math.abs(scaleFactorY - 1) < 1e-9) return 0;
+            Math.abs(scaleFactorX - 1) < 1e-9 && Math.abs(scaleFactorY - 1) < 1e-9) return null;
         const m = base.m;
         const sx = Math.sqrt(m[0] * m[0] + m[3] * m[3]);
         const sy = Math.sqrt(m[1] * m[1] + m[4] * m[4]);
@@ -230,7 +240,7 @@
         const m11z = sx * scaleFactorX * cosN, m12z = -sy * scaleFactorY * sinN;
         const m21z = sx * scaleFactorX * sinN, m22z = sy * scaleFactorY * cosN;
         const det = m[0] * m[4] - m[1] * m[3];
-        if (Math.abs(det) < 1e-12) return 0;
+        if (Math.abs(det) < 1e-12) return null;
         const inv11 = m[4] / det, inv12 = -m[1] / det, inv21 = -m[3] / det, inv22 = m[0] / det;
         const d11 = m11z * inv11 + m12z * inv21, d12 = m11z * inv12 + m12z * inv22;
         const d21 = m21z * inv11 + m22z * inv21, d22 = m21z * inv12 + m22z * inv22;
@@ -243,7 +253,65 @@
         const d = tf.data;
         d[0] = d11; d[1] = d12; d[2] = tx; d[3] = d21; d[4] = d22; d[5] = ty;
         batch.add(DocumentCommand.createTransform(base.node.selfSelection, tf));
-        return 1;
+        return tf;
+    }
+
+    // ---------- v14: stroke width (as Power Duplicate v63 / Form on Path v55) ----------
+    // 0 = Scale stroke, 1 = Keep constant, 2 = Use object setting (default = previous behaviour)
+    const STROKE_DEF = 2;
+    const StoryRangeCls = storyMod.StoryRange || (storyMod.Story && storyMod.Story.Range);
+    function lineScaleOfTF(xf) { try { const d = xf.data; return Math.sqrt(Math.abs(d[0] * d[4] - d[1] * d[3])); } catch (e) { return 1; } }
+    function nodeScale(node) { try { const m = spreadMat(node); return Math.sqrt(Math.abs(m[0] * m[4] - m[1] * m[3])); } catch (e) { return 1; } }
+    // The command sets the VISIBLE (effective) width; starting point is the effective width before the jitter.
+    // Queued in the compound AFTER the transform.
+    function addStrokeWeight(batch, dupNode, origNode, mode, s) {
+        if (mode !== 0 && mode !== 1) return 0;
+        if (!(s > 0) || Math.abs(s - 1) < 1e-4) return 0;
+        if (isTextNode(dupNode)) return addTextStrokeWeight(batch, dupNode, origNode, mode, s);
+        let n = 0;
+        if (dupNode.isGroupNode) {
+            const dc = [], oc = []; for (const ch of dupNode.children) dc.push(ch); for (const ch of origNode.children) oc.push(ch);
+            const len = Math.min(dc.length, oc.length);
+            for (let i = 0; i < len; i++) n += addStrokeWeight(batch, dc[i], oc[i], mode, s);
+            return n;
+        }
+        let li = null; try { li = origNode.lineStyleInterface; } catch (e) { /* no stroke */ }
+        if (!li) return 0;
+        try { if (!li.isLineStyleVisible) return 0; } catch (e) { /* ignore */ }
+        let lsd = null; try { lsd = li.lineStyleDescriptor; } catch (e) { /* ignore */ }
+        if (!lsd) return 0;
+        let w0 = 0; try { w0 = lsd.lineStyle.weight; } catch (e) { /* ignore */ }
+        if (!(w0 > 0)) return 0;
+        let e0 = w0; try { const ew = lsd.effectiveWeight(li.domainTransform, li.scalarDomainTransform); if (ew > 0) e0 = ew; } catch (e) { /* ignore */ }
+        const f = ((mode === 0) ? e0 * s : e0) / w0;
+        try { batch.add(DocumentCommand.createSetLineStyleDescriptor(Selection.create(doc, [dupNode]), lsd.cloneScaled(f), { lineStyleMask: LineStyleMask.Weight })); n++; } catch (e) { /* ignore */ }
+        return n;
+    }
+    // Text: the stroke lives in the glyph attributes (per character range); the formatting command
+    // sets the VISIBLE width w0 x f. With "Scale with object" the visible starting width is
+    // w0 x the object's scale, otherwise w0.
+    function addTextStrokeWeight(batch, dupNode, origNode, mode, s) {
+        const runs = []; try { for (const r of origNode.story.glyphAttRuns) runs.push(r); } catch (e) { return 0; }
+        const lsO = nodeScale(origNode);
+        let n = 0;
+        for (const r of runs) {
+            let ga = null, lsd = null; try { ga = r.glyphAtts; lsd = ga.lineStyleDescriptor; } catch (e) { /* ignore */ }
+            if (!lsd) continue;
+            let w0 = 0; try { w0 = lsd.lineStyle.weight; } catch (e) { /* ignore */ }
+            if (!(w0 > 0)) continue;
+            try { const pf = ga.penFill.fill; if ((pf[Symbol.toStringTag] || pf.constructor.name) === 'NoFill') continue; } catch (e) { /* ignore */ }
+            let sc = false; try { sc = !!lsd.isScale; } catch (e) { /* ignore */ }
+            const e0 = sc ? w0 * lsO : w0;
+            const f = ((mode === 0) ? e0 * s : e0) / w0;
+            if (!(f > 0) || Math.abs(f - 1) < 1e-4) continue;
+            try {
+                let sel;
+                if (runs.length === 1) sel = Selection.create(doc, [dupNode]);
+                else { sel = Selection.create(doc, dupNode); sel.addSubSelectionForNode(dupNode, TextSelection.create([new StoryRangeCls(r.begin, r.end)])); }
+                batch.add(DocumentCommand.createFormatText(sel, StoryDelta.createGlyphLineStyleDescriptor(lsd.cloneScaled(f)))); n++;
+            } catch (e) { console.log('Text stroke: ' + e); }
+        }
+        return n;
     }
 
     // v10: derive targets from the snapshotted selection (no longer from doc.selection)
@@ -338,7 +406,11 @@
                         scaleFactorY = (1 + dSizePctY / 100) * (1 + (refDim > 0 ? dSizePxY / refDim : 0));
                     }
 
-                    addGeoJitter(batch, b, dxPx, dyPx, dRot, scaleFactorX, scaleFactorY);
+                    const tf = addGeoJitter(batch, b, dxPx, dyPx, dRot, scaleFactorX, scaleFactorY);
+                    // v14: stroke width after the transform (same compound)
+                    if (tf && (p.strokeMode === 0 || p.strokeMode === 1)) {
+                        try { addStrokeWeight(batch, b.node, b.node, p.strokeMode, lineScaleOfTF(tf)); } catch (e) { /* stroke stays */ }
+                    }
                 } catch (e) {
                     skipped++;
                 }
@@ -422,6 +494,10 @@
     const edRotMin = gRot.addUnitValueEditor('Min', UnitType.Degree, UnitType.Degree, null, -360, 360); edRotMin.value = 0;
     const edRotMax = gRot.addUnitValueEditor('Max', UnitType.Degree, UnitType.Degree, null, -360, 360); edRotMax.value = 0;
     const edRotInc = gRot.addUnitValueEditor('Increment (0=continuous)', UnitType.Degree, UnitType.Degree, null, 0, 360); edRotInc.value = 0;
+    // v14: stroke width
+    const gKontur = pageGroup(2, cA, 'Stroke');
+    const cbStroke = gKontur.addComboBox('Stroke width', ['Scale stroke', 'Keep constant', 'Use object setting'], STROKE_DEF);
+    try { cbStroke.selectedIndex = STROKE_DEF; } catch (e) { /* ignore */ }
     const gAspect = pageGroup(2, cB, 'Size');
     const cbAspect = gAspect.addCheckBox('Keep aspect ratio (uses X values only)', false);
     const gSizePxX = pageGroup(2, cB, 'Size X jitter (px)');
@@ -441,6 +517,8 @@
     showPage(0);
     try { rNav.setOnValueChangedHandler(() => { showPage(rNav.selectedIndex); }); } catch (e) { /* ignore */ }
 
+    function readStroke() { let i = STROKE_DEF; try { i = cbStroke.selectedIndex; } catch (e) { /* ignore */ } return (i === 0 || i === 1 || i === 2) ? i : STROKE_DEF; }
+
     function readParams() {
         return {
             colorMode: rgMode.selectedIndex,
@@ -458,7 +536,8 @@
             sizePxXMin: edSizePxXMin.value, sizePxXMax: edSizePxXMax.value,
             sizePxYMin: edSizePxYMin.value, sizePxYMax: edSizePxYMax.value,
             sizePctXMin: edSizePctXMin.value, sizePctXMax: edSizePctXMax.value,
-            sizePctYMin: edSizePctYMin.value, sizePctYMax: edSizePctYMax.value
+            sizePctYMin: edSizePctYMin.value, sizePctYMax: edSizePctYMax.value,
+            strokeMode: readStroke()
         };
     }
 
@@ -507,6 +586,7 @@
         if (p.sizePctXMax != null) edSizePctXMax.value = p.sizePctXMax;
         if (p.sizePctYMin != null) edSizePctYMin.value = p.sizePctYMin;
         if (p.sizePctYMax != null) edSizePctYMax.value = p.sizePctYMax;
+        try { cbStroke.selectedIndex = (p.strokeMode != null) ? p.strokeMode : STROKE_DEF; } catch (e) { /* ignore */ }
     }
 
     function getPresetDir() {

@@ -1,6 +1,6 @@
 'use strict';
 // ============================================================================
-// Mosaic v7  –  turns a base object (vector, image, group, text …) into a
+// Mosaic v7b  –  turns a base object (vector, image, group, text …) into a
 // mosaic of vector tiles. Each tile's fill colour is sampled from the
 // rendered base object.
 //
@@ -56,7 +56,7 @@ const PRESET_DIR = app.userDesktopPath + '/AffinityScriptPresets';
 const PRESET_PREFIX = 'Mosaic_';
 const TEMPLATE_PREFIX = '_MO';
 const PALETTE_PREFIX = '_MF';
-const MAX_ELEMENTS = 25000;
+const MAX_ELEMENTS = 50000;
 
 // v7: count the current run's own commands; sentinel = first created element
 let RUN = null;   // { steps, sentinel }

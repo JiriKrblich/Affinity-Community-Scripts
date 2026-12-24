@@ -1,3 +1,7 @@
+/**
+ * name: weave-v36--english-
+ */
+
 'use strict';
 const { Document } = require('/document');
 const { DocumentCommand, NodeChildType, NodeMoveType, AddChildNodesCommandBuilder } = require('/commands');
@@ -1199,7 +1203,7 @@ function showSettingsDialog(doc, resolved, hasManualMasks, counts, prev) {
     const methodBtn = grpR.addButtonSet('Method', ['Boolean (cuts)', 'Mask (non-destructive)'], prev ? prev.methodIdx : 0);
     grpR.addStaticText('', 'Mask only: Standard = tight, stroke only. Rectangle cut-out = + FX shadow (direction-aware), recommended.');
     const maskConstructionBtn = grpR.addButtonSet('Mask construction', ['Standard', 'Rectangle cut-out'], prev ? prev.maskConstructionIdx : 1);
-    const safetyEditor = grpR.addUnitValueEditor('Safety margin', UnitType.Pixel, 0);
+    const safetyEditor = grpR.addUnitValueEditor('Safety margin', UnitType.Pixel, 0,null);
     safetyEditor.setValue(prev ? prev.safetyMarginPx : 2);
     safetyEditor.setNoMinValue(false);
     grpR.addStaticText('', '"Piece" = part behind the hole, catches small gaps.');

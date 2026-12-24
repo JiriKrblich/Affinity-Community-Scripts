@@ -1,5 +1,12 @@
 'use strict';
-// GROUP MORPHING v34
+// GROUP MORPHING v35
+//
+// v35: Time-step offset and rotation (tab 2) are no longer limited to time-step sorting.
+//      The transformation is always computed per time step (pivot = centre of all objects of that
+//      step or the group focal point, as with time-step sorting); with sorting "By object pairs"
+//      the objects are then re-sorted into the pair groups. The transformation is baked directly
+//      into geometry and fills (no group transform).
+//      With time-step sorting unchanged from v34.
 //
 // v34: time-step rotation: new option "Pivot" (tab 2):
 //        • Group centre - centre of the respective time-step group (as before)
@@ -295,21 +302,55 @@ function fdApplyAffine(fd,M){
     }catch(e){return fd;}
 }
 function totalRotDeg(rotDeg,rotTurns,steps){return rotDeg*(steps+1)+(rotTurns||0)*360;}
+// v35: returns the curve points (spread) + bounding box instead of a finished PolyCurve,
+//      so a time-step transformation can be applied afterwards.
 function buildGeomCurve(cdA,cdB,nC,fpA,fpB,t,dm,dexp,rotDeg,rotTurns,rotDm,rotExp,steps,si){
     const tE=easedT(t,dexp,dm);const angleFrac=(steps+1)>0?si/(steps+1):0;const easedFrac=easedAngle(angleFrac,rotExp,rotDm);const totalAngleDeg=totalRotDeg(rotDeg,rotTurns,steps);const angleRad=(totalAngleDeg*easedFrac)*Math.PI/180;const cosA=Math.cos(angleRad),sinA=Math.sin(angleRad);
     const rotOn=totalAngleDeg!==0&&angleRad!==0;
     const pf=PIVOT_FOLLOWS_DIST?tE:easedFrac;const cx=lerp(fpA.x,fpB.x,pf),cy=lerp(fpA.y,fpB.y,pf);
     const M=PATH_TF?PATH_TF[si]:null;
-    const pc=new PolyCurve();
-    for(let ci=0;ci<nC;ci++){const dA=cdA[ci],dB=cdB[ci];let mPts=dA.pts.map((p,i)=>({x:lerp(p.x,dB.pts[i].x,tE),y:lerp(p.y,dB.pts[i].y,tE)}));if(rotOn){mPts=mPts.map(p=>{const dx=p.x-cx,dy=p.y-cy;return{x:cx+dx*cosA-dy*sinA,y:cy+dx*sinA+dy*cosA};});}if(M){mPts=mPts.map(p=>apTF(M,p.x,p.y));}if(!mPts.every(p=>isFinite(p.x)&&isFinite(p.y)))return null;const cb=new CurveBuilder();cb.begin(mPts[0]);for(let pi=1;pi<mPts.length;pi++)cb.lineTo(mPts[pi]);if(dA.isClosed||dB.isClosed)cb.close();pc.addCurve(cb.createCurve());}
-    return{pc,tE,angleRad,cosA,sinA,cx,cy,rotOn,M};
+    const curves=[];let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+    for(let ci=0;ci<nC;ci++){
+        const dA=cdA[ci],dB=cdB[ci];
+        let mPts=dA.pts.map((p,i)=>({x:lerp(p.x,dB.pts[i].x,tE),y:lerp(p.y,dB.pts[i].y,tE)}));
+        if(rotOn){mPts=mPts.map(p=>{const dx=p.x-cx,dy=p.y-cy;return{x:cx+dx*cosA-dy*sinA,y:cy+dx*sinA+dy*cosA};});}
+        if(M){mPts=mPts.map(p=>apTF(M,p.x,p.y));}
+        if(!mPts.every(p=>isFinite(p.x)&&isFinite(p.y)))return null;
+        for(const p of mPts){if(p.x<x0)x0=p.x;if(p.x>x1)x1=p.x;if(p.y<y0)y0=p.y;if(p.y>y1)y1=p.y;}
+        curves.push({pts:mPts,closed:dA.isClosed||dB.isClosed});
+    }
+    const bb=curves.length?{x:x0,y:y0,width:x1-x0,height:y1-y0}:null;
+    return{curves,bb,tE,angleRad,cosA,sinA,cx,cy,rotOn,M};
 }
 function setDefName(def,label){try{def.setUserDescription(label);}catch(e){try{def.userDescription=label;}catch(e2){}}}
 const LS_ZERO=LineStyleDescriptor.createDefault(0);
 function scaledLS(ls,wSrc,wTarget){try{if(!ls||!(wSrc>0))return null;return ls.cloneScaled(wTarget/wSrc);}catch(e){return null;}}
+const NONE_FD=FillDescriptor.createNone();
+// v35: object definition created only when grouping; M = optional time-step transformation
+//      baked into points and fills (pair sorting).
+function curvesToPC(curves,M){
+    const pc=new PolyCurve();
+    for(const c of curves){
+        const pts=M?c.pts.map(p=>apTF(M,p.x,p.y)):c.pts;
+        const cb=new CurveBuilder();cb.begin(pts[0]);for(let i=1;i<pts.length;i++)cb.lineTo(pts[i]);if(c.closed)cb.close();pc.addCurve(cb.createCurve());
+    }
+    return pc;
+}
+function makeDef(it,M){
+    const pc=curvesToPC(it.curves,M);
+    let b=it.brushFD,pn=it.penFD;
+    if(M){b=fdApplyAffine(b,M);pn=fdApplyAffine(pn,M);}
+    let def;
+    try{def=PolyCurveNodeDefinition.create(pc,b,pn,it.lsd,NONE_FD);}
+    catch(e){def=PolyCurveNodeDefinition.create(pc,FillDescriptor.createSolid(RGBA8(128,128,128,255)),pn,it.lsd,NONE_FD);}
+    setDefName(def,it.label);
+    return def;
+}
+
 
 // v26: returns only definitions + values per pair; creation happens later in bulk.
 // v31: fxFrom 0 = effects from object A, 1 = from object B; rotTurns = full turns.
+// v35: entries hold raw data (points, fills, si) - definition via makeDef().
 function createBlendDefsForPair(doc,infoA,infoB,steps,cm,rotDeg,rotTurns,rotDm,rotExp,dm,dexp,applyFX,fxFrom,rotateFill,hideEnds,sampleRes){
     const atA=readAttrs(doc,infoA,sampleRes),atB=readAttrs(doc,infoB,sampleRes);const aA=atA.bAna,aB=atB.bAna;
     const fallbackReason=valPairM1(aA,aB);const fillFallback=!!fallbackReason;
@@ -326,10 +367,10 @@ function createBlendDefsForPair(doc,infoA,infoB,steps,cm,rotDeg,rotTurns,rotDm,r
     const nCA=atA.curves.length,nCB=atB.curves.length,nC=Math.max(nCA||1,nCB||1);const rNA=nCA>0?atA.curves[0].pts.length:4;
     const cdA=[],cdB=[];
     for(let ci=0;ci<nC;ci++){let pA,pB,cA=true,cB=true;if(ci<nCA){pA=atA.curves[ci].pts;cA=atA.curves[ci].isClosed;}else{pA=ptCurve(fpA.x,fpA.y,rNA);}if(ci<nCB){pB=atB.curves[ci].pts;cB=atB.curves[ci].isClosed;}else{pB=ptCurve(fpB.x,fpB.y,rNA);}const N=Math.max(pA.length,pB.length,4);cdA.push({pts:resample(pA,N),isClosed:cA});cdB.push({pts:resample(pB,N),isClosed:cB});}
-    const noneFD=FillDescriptor.createNone();
+    const noneFD=NONE_FD;
     function mkItem(t_raw,si,label){
-        const res=buildGeomCurve(cdA,cdB,nC,fpA,fpB,t_raw,dm,dexp,rotDeg,rotTurns,rotDm,rotExp,steps,si);if(!res)return null;
-        const{pc,tE,cosA,sinA,cx,cy,rotOn,M}=res;
+        const res=buildGeomCurve(cdA,cdB,nC,fpA,fpB,t_raw,dm,dexp,rotDeg,rotTurns,rotDm,rotExp,steps,si);if(!res||!res.curves.length)return null;
+        const{curves,bb,tE,cosA,sinA,cx,cy,rotOn,M}=res;
         let brushFD;
         if(fillFallback){
             brushFD=tE<0.5?hcBrushA:hcBrushB;
@@ -353,12 +394,8 @@ function createBlendDefsForPair(doc,infoA,infoB,steps,cm,rotDeg,rotTurns,rotDm,r
             }
         }
         if(M){brushFD=fdApplyAffine(brushFD,M);if(penFD!==noneFD)penFD=fdApplyAffine(penFD,M);}
-        let def;
-        try{def=PolyCurveNodeDefinition.create(pc,brushFD,penFD,lsd,noneFD);}
-        catch(e){def=PolyCurveNodeDefinition.create(pc,FillDescriptor.createSolid(RGBA8(128,128,128,255)),penFD,lsd,noneFD);}
-        setDefName(def,label);
         const op=(hideEnds&&(t_raw<=0||t_raw>=1))?0:lerp(opA,opB,tE);
-        return{def,op};
+        return{si,curves,bb,brushFD,penFD,lsd,label,op};
     }
     const rawA=mkItem(0,0,nA+' [0]');if(!rawA)return{error:'Error in object A ('+nA+')'};
     const morphs=[];
@@ -422,28 +459,38 @@ function buildOutput(doc,gName,groupA,groupB,groups,stepTF){
     return master;
 }
 // v33: time-step rotation with full turns and angle distribution (like per-object rotation)
-function stepTransformFn(offX,offY,stepRotDeg,stepTurns,stepRotDm,stepRotExp,steps,pivotFn){
+// v35: returns the affine matrix per time step from step number and the step's bounding box -
+//      shared by time-step sorting (group transform) and pair sorting (baked in).
+function stepAffineFn(offX,offY,stepRotDeg,stepTurns,stepRotDm,stepRotExp,steps,pivotFn){
     stepTurns=stepTurns||0;
     if(!(offX||offY||stepRotDeg||stepTurns))return null;
     const totalDeg=totalRotDeg(stepRotDeg,stepTurns,steps);
-    return function(si,g){
-        let bb;try{bb=g.getSpreadBaseBox(false);}catch(e){bb=null;}
+    return function(si,bb){
         let px=bb?bb.x+bb.width/2:0,py=bb?bb.y+bb.height/2:0;
         if(pivotFn){const pv=pivotFn(si);if(pv&&isFinite(pv.x)&&isFinite(pv.y)){px=pv.x;py=pv.y;}}
         const angRad=totalDeg*easedAngle((steps+1)>0?si/(steps+1):0,stepRotExp,stepRotDm)*Math.PI/180;
         const cosA=Math.cos(angRad),sinA=Math.sin(angRad);
-        const tf=Transform.createIdentity();const d=tf.data;
-        d[0]=cosA;d[1]=-sinA;d[2]=px-cosA*px+sinA*py+offX*si;
-        d[3]=sinA;d[4]=cosA;d[5]=py-sinA*px-cosA*py+offY*si;
-        return tf;
+        return{data:[cosA,-sinA,px-cosA*px+sinA*py+offX*si,sinA,cosA,py-sinA*px-cosA*py+offY*si]};
     };
 }
-function withFx(it,src){return{def:it.def,op:it.op,fxSource:src};}
-function pairedGroups(pairResults,childrenA,childrenB,masterName){
+function unionBB(a,b){if(!a)return b?{x:b.x,y:b.y,width:b.width,height:b.height}:null;if(!b)return a;const x0=Math.min(a.x,b.x),y0=Math.min(a.y,b.y),x1=Math.max(a.x+a.width,b.x+b.width),y1=Math.max(a.y+a.height,b.y+b.height);return{x:x0,y:y0,width:x1-x0,height:y1-y0};}
+// v35: bounding box per time step across all pairs (= box of the time-step group)
+function stepMatrices(pairResults,steps,sf){
+    const bbs=[];
+    for(const pr of pairResults){
+        if(pr.error)continue;
+        for(const it of [pr.rawA,...pr.morphs,pr.rawB])bbs[it.si]=unionBB(bbs[it.si],it.bb);
+    }
+    const out=[];
+    for(let si=0;si<=steps+1;si++)out[si]=bbs[si]?sf(si,bbs[si]):null;
+    return out;
+}
+function withFx(it,src,M){return{def:makeDef(it,M||null),op:it.op,fxSource:src};}
+function pairedGroups(pairResults,childrenA,childrenB,masterName,stepM){
     const groups=[];
     for(let k=0;k<pairResults.length;k++){
         const pr=pairResults[k];if(pr.error)continue;
-        const items=[pr.rawA,...pr.morphs,pr.rawB].map(it=>withFx(it,pr.fxSource));
+        const items=[pr.rawA,...pr.morphs,pr.rawB].map(it=>withFx(it,pr.fxSource,stepM?stepM[it.si]:null));
         groups.push({name:masterName+' – Pair '+(k+1)+': '+childrenA[k].name+' → '+childrenB[k].name,items});
     }
     return groups;
@@ -455,7 +502,7 @@ function stepGroups(pairResults,steps,masterName){
         for(const pr of pairResults){
             if(pr.error)continue;
             let it;if(si===0)it=pr.rawA;else if(si===stepCount-1)it=pr.rawB;else it=pr.morphs[si-1];
-            if(it)items.push(withFx(it,pr.fxSource));
+            if(it)items.push(withFx(it,pr.fxSource,null));
         }
         if(!items.length)continue;
         groups.push({si,name:masterName+' – '+(si===0?'T=0':(si===stepCount-1?'T=1':'Step '+si)),items});
@@ -504,21 +551,24 @@ function runBlendCore(doc,ctx,gName,p){
         else if(r.usedFallback){warnings.push('Pair '+(k+1)+' ('+iA.name+' / '+iB.name+'): simplified fill (hard cut) — '+r.fallbackReason);}
         pairResults.push(r);
     }
+    // v35: time-step offset/rotation for both sortings
+    let pivotFn=null;
+    if(p.stepPivot===1){
+        // v34: group focal point, interpolated between A and B, moved along the path if active
+        const FA=groupRefPoint(groupA,0),FB=groupRefPoint(groupB,0);
+        pivotFn=si=>{const tE=easedT(si/(p.steps+1),p.dexp,p.dm);let q={x:lerp(FA.x,FB.x,tE),y:lerp(FA.y,FB.y,tE)};if(PATH_TF&&PATH_TF[si])q=apTF(PATH_TF[si],q.x,q.y);return q;};
+    }
+    const sf=stepAffineFn(p.offX,p.offY,p.stepRot,p.stepTurns,p.stepRotDm,p.stepRotExp,p.steps,pivotFn);
     let groups,stf=null;
     if(p.sortMode===0){
-        groups=pairedGroups(pairResults,sa,sb,gName);
+        // v35: computed per time step, then re-sorted into object pairs (baked into geometry)
+        const stepM=sf?stepMatrices(pairResults,p.steps,sf):null;
+        groups=pairedGroups(pairResults,sa,sb,gName,stepM);
         if(!groups.length)return{structResult:{error:'No valid pairs (geometry error in all pairs).'},warnings};
     }else{
         groups=stepGroups(pairResults,p.steps,gName);
         if(!groups.length)return{structResult:{error:'No valid objects (geometry error in all pairs).'},warnings};
-        let pivotFn=null;
-        if(p.stepPivot===1){
-            // v34: group focal point, interpolated between A and B, moved along the path if active
-            const FA=groupRefPoint(groupA,0),FB=groupRefPoint(groupB,0);
-            pivotFn=si=>{const tE=easedT(si/(p.steps+1),p.dexp,p.dm);let q={x:lerp(FA.x,FB.x,tE),y:lerp(FA.y,FB.y,tE)};if(PATH_TF&&PATH_TF[si])q=apTF(PATH_TF[si],q.x,q.y);return q;};
-        }
-        const f=stepTransformFn(p.offX,p.offY,p.stepRot,p.stepTurns,p.stepRotDm,p.stepRotExp,p.steps,pivotFn);
-        if(f)stf=(gi,g)=>f(groups[gi].si,g);
+        if(sf)stf=(gi,g)=>{let bb;try{bb=g.getSpreadBaseBox(false);}catch(e){bb=null;}return affToTransform(sf(groups[gi].si,bb));};
     }
     const grp=buildOutput(doc,gName,groupA,groupB,groups,stf);
     if(!grp)return{structResult:{error:'Error creating the master group.'},warnings};
@@ -738,14 +788,15 @@ if(!doc){console.log('No document.');}else{
             const cbHideEnds=gvis.addCheckBox('Only intermediate steps visible (hide A/B)',false);
             const gpl=pageGroup(1,cA,'Placement of the master group');
             const rbPlace=gpl.addRadioGroup('',['Standard (like Group Morphing)','Above both source groups (like Alternative)'],0);
-            const gso=pageGroup(1,cA,'Time-step offset/rotation (time-step sorting only)');
+            // v35: applies to both sortings (computed per time step)
+            const gso=pageGroup(1,cA,'Time-step offset/rotation (per time step, both sortings)');
             const tbOffX=gso.addTextBox('Offset X per step:','0');
             const tbOffY=gso.addTextBox('Offset Y per step:','0');
             const tbStepRot=gso.addTextBox('Rotation per step (degrees):','0');
             const tbStepTurns=gso.addTextBox('Full turns:','0');
             const rbStepRD=gso.addRadioGroup('Angle distribution:',['Linear','Ease in','Ease out','S-curve'],0);
             const tbStepRE=gso.addTextBox('Angle exponent:','2.0');
-            const rbStepPivot=gso.addRadioGroup('Pivot:',['Group centre (time-step group)','Group focal point (between A and B)'],0);
+            const rbStepPivot=gso.addRadioGroup('Pivot:',['Centre of all objects of the time step','Group focal point (between A and B)'],0);
             const tStepRotInfo=gso.addStaticText('','');
 
             const gd=pageGroup(2,cA,'Positions / opacity curve');const rbD=gd.addRadioGroup('Spacing:',['Linear','Ease in','Ease out','S-curve'],0);const tbE=gd.addTextBox('Exponent:','2.0');

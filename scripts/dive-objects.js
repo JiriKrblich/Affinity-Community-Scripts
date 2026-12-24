@@ -1,6 +1,6 @@
 'use strict';
 // =====================================================================
-//  Dive Objects V4
+//  Dive Objects V5
 //  Makes the topmost N objects of an object row (group/layer or
 //  multi-selection) "dive" beneath the bottommost M objects they
 //  overlap. Each diving object is placed inside an invisible clip mask
@@ -19,6 +19,10 @@
 //  V4: correct stroke width for non-proportionally distorted objects/rows
 //      with "scale with object": visible width = effectiveWeight of the
 //      full transform (differs per object, e.g. with rotation).
+//  V5: fix for Affinity 3.3.4: Curve.generatePolygon() now returns a
+//      Polygon object directly; the extra new Polygon(...) threw
+//      "expected PolygonHandle" and was silently caught -> no shapes,
+//      no masks.
 // =====================================================================
 
 const { Document } = require('/document.js');
@@ -34,7 +38,7 @@ const { Selection } = require('/selections.js');
 const { Dialog, DialogResult, UnitType } = require('/dialog.js');
 const { NodeMoveType, NodeChildType } = require('affinity:dom');
 
-const TITEL = 'Dive Objects V4';
+const TITEL = 'Dive Objects V5';
 const MASKEN_NAME = 'Dive Mask';
 const MASKEN_NAMEN_ALLE = ['Dive Mask', 'Abtauch-Maske'];
 
@@ -151,7 +155,9 @@ function kurvenPolygone(pc, tol) {
     for (const c of pc) {
         try {
             if (c.isEmpty || c.pointCount === 0) continue;
-            const pg = new Polygon(c.generatePolygon(tol || 0.25));
+            // V5: generatePolygon returns a Polygon object directly since 3.3.4
+            const gp = c.generatePolygon(tol || 0.25);
+            const pg = (gp instanceof Polygon) ? gp : new Polygon(gp);
             const n = pg.pointCount, pts = [];
             for (let i = 0; i < n; i++) {
                 const p = pg.getPoint(i);

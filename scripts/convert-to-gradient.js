@@ -1,21 +1,24 @@
 /**
- * name: Convert to Gradient v10 (EN)
+ * name: Convert to Gradient v11 (EN)
  * description: Converts the solid fill (and optionally solid stroke) of the selected
- * objects, including all child objects of selected groups, into a gradient (linear,
- * radial or elliptical). Supports text objects (artistic and frame text) with solid
- * fill/stroke. Separate reversal for lightness and saturation, angle jitter, 2/3/5 stops,
- * random variation, presets in the AffinityScriptPresets folder (prefix identical to the
+ * objects, including all children of selected groups, into a gradient (Linear, Radial
+ * or Elliptical). Supports text objects (art text and frame text) with solid fill/stroke.
+ * Separate reversal for lightness and saturation, angle jitter, 2/3/5 stops, random
+ * variation, presets in the AffinityScriptPresets folder (prefix identical to the
  * German version).
  *
- * NEW in v10 (Affinity 3.3.3):
- *  - FIX "Cannot read properties of undefined (reading 'hslaf')": some objects report a
- *    "solid" fill but deliver no colour (fill.colour = undefined). A single such object
- *    aborted the ENTIRE preview. New: baseHslOf() reads the base colour safely (Colour,
- *    handle, gradient middle as fallback) and skips objects without a readable colour.
- *    Every object is protected individually; skipped objects are listed by name in the log.
- *  - The fill is re-checked on every run (not only once at start).
- * v9: separate reversal lightness/saturation. v8: robust rollback, File.create().
- * version: 10.0.0
+ * NEW in v11:
+ *  - BUGFIX stroke: with the "Stroke" option enabled, objects without a stroke received a
+ *    default stroke (0.2 pt). Affinity reports a solid pen colour even for objects without
+ *    a visible stroke. The stroke width is now checked as well: only objects with a stroke
+ *    width > 0 are processed (stroke width 0 = no stroke). Applies to vector objects
+ *    (lineStyleInterface.lineWeight) and text (GlyphAtts.lineStyleDescriptor).
+ *    The check runs at start-up and again on every pass.
+ *  - Resizable dialog.
+ * v10: guarded colour access (fill.colour = undefined), fill re-checked on every pass.
+ * v9: separate lightness/saturation reversal, File.create(), null check on dialog result.
+ * v8: robust rollback (fallback to stepwise history.undo() at position 0).
+ * version: 11.0.0
  * author: Claude
  */
 "use strict";
@@ -33,28 +36,30 @@ const { UnitType } = require("/units.js");
 const { app } = require("/application.js");
 const { File, FileSystemApi } = require("/fs.js");
 
+const TITLE = "Convert to Gradient";
+
 // ─── Initial checks ────────────────────────────────────────────────────
 const doc = Document.current;
 if (!doc) {
   console.log("ERROR: No document open.");
-  app.alert("Please open a document first.", "Convert to Gradient");
+  app.alert("Please open a document first.", TITLE);
   return;
 }
 
 const initialItems = [...doc.selection.nodes];
 if (initialItems.length === 0) {
   console.log("ERROR: Please select at least one object first.");
-  app.alert("Please select at least one object first.", "Convert to Gradient");
+  app.alert("Please select at least one object first.", TITLE);
   return;
 }
 const initialSelection = Selection.create(doc, initialItems);
 
-// ─── v10: safe colour access ────────────────────────────────────────────
+// ─── v10: guarded colour access ─────────────────────────────────────────
 function toColour(c) { return (c instanceof Colour) ? c : new Colour(c); }
 function nodeName(node) {
   try { return node.userDescription || node.defaultDescription || "Object"; } catch (e) { return "Object"; }
 }
-// Returns {h,s,l,alpha} of a FillDescriptor's base colour or null.
+// Returns {h,s,l,alpha} of a FillDescriptor's base colour, or null.
 function baseHslOf(fd) {
   try {
     if (!fd || !fd.fill) return null;
@@ -78,12 +83,38 @@ function isSolidFD(fd) {
   try { return !!fd && fd.fillType.value === FillType.Solid.value; } catch (e) { return false; }
 }
 
+// ─── v11: stroke width check (width 0 = no stroke) ──────────────────────
+const MIN_STROKE_WEIGHT = 1e-6;
+function strokeWeightOfNode(node) {
+  try {
+    const ls = node.lineStyleInterface;
+    if (!ls) return 0;
+    const w = ls.lineWeight;
+    return (typeof w === "number" && isFinite(w)) ? w : 0;
+  } catch (e) { return 0; }
+}
+function strokeWeightOfGlyphAtts(atts) {
+  try {
+    const w = atts.lineStyleDescriptor.lineStyle.weight;
+    return (typeof w === "number" && isFinite(w)) ? w : 0;
+  } catch (e) { return 0; }
+}
+function nodeHasRealStroke(node) {
+  try {
+    if (!node.hasPenFill) return false;
+  } catch (e) {}
+  return strokeWeightOfNode(node) > MIN_STROKE_WEIGHT;
+}
+function textHasRealStroke(atts) {
+  return strokeWeightOfGlyphAtts(atts) > MIN_STROKE_WEIGHT;
+}
+
 // ─── Robust history rollback (v8) ───────────────────────────────────────
 function rollbackToPosition(pos) {
   try {
     if (doc.history.position !== pos) doc.history.position = pos;
   } catch (e) {
-    console.log("History jump failed (" + e.message + ") - falling back to step-by-step undo.");
+    console.log("History jump failed (" + e.message + ") – falling back to stepwise undo.");
   }
   let guard = 0;
   while (doc.history.position > pos && doc.history.canUndo && guard < 10000) {
@@ -95,7 +126,7 @@ function rollbackToPosition(pos) {
   }
 }
 
-// ─── Text node detection ─────────────────────────────────────────────────
+// ─── Text node detection ────────────────────────────────────────────────
 function isTextNode(node) {
   const tag = node[Symbol.toStringTag] || "";
   return tag === "ArtTextNode" || tag === "FrameTextNode";
@@ -113,7 +144,7 @@ function getMarkingCharIndexes(story) {
   return idxs;
 }
 
-// ─── Collect leaf objects ────────────────────────────────────────────────
+// ─── Collect leaf objects ───────────────────────────────────────────────
 const leaves = [];
 function collectLeaves(node, out) {
   if (node.children && node.children.length > 0) {
@@ -126,6 +157,7 @@ for (const item of initialItems) collectLeaves(item, leaves);
 
 const brushTargets = [];
 const penTargets = [];
+let penSkippedNoWeight = 0;
 leaves.forEach((node, idx) => {
   if (isTextNode(node)) {
     try {
@@ -133,7 +165,10 @@ leaves.forEach((node, idx) => {
       if (story && story.length > 0) {
         const atts = story.getGlyphAtts(0);
         if (isSolidFD(atts.brushFill)) brushTargets.push({ node, idx, isText: true });
-        if (isSolidFD(atts.penFill)) penTargets.push({ node, idx, isText: true });
+        if (isSolidFD(atts.penFill)) {
+          if (textHasRealStroke(atts)) penTargets.push({ node, idx, isText: true });
+          else penSkippedNoWeight++;
+        }
       }
     } catch (e) {}
     return;
@@ -145,7 +180,8 @@ leaves.forEach((node, idx) => {
   } catch (e) {}
   try {
     if (node.curvesInterface && node.hasPenFill && isSolidFD(node.penFillDescriptor)) {
-      penTargets.push({ node, idx, isText: false });
+      if (nodeHasRealStroke(node)) penTargets.push({ node, idx, isText: false });
+      else penSkippedNoWeight++;
     }
   } catch (e) {}
 });
@@ -153,13 +189,13 @@ leaves.forEach((node, idx) => {
 const textTargetCount = brushTargets.filter((t) => t.isText).length + penTargets.filter((t) => t.isText).length;
 
 if (brushTargets.length === 0 && penTargets.length === 0) {
-  const msg = "No objects with a solid fill or stroke found in the selection (or the child objects of its groups).\n\nNote: objects that already have a gradient, hatch, bitmap fill or no fill are skipped - only solid colours can be converted.";
+  const msg = "No objects with a solid fill or stroke found in the selection (or the children of selected groups).\n\nNote: objects that already have a gradient, hatch or bitmap fill, or no fill at all, are skipped - only solid colours can be converted. Strokes are only considered if their width is greater than 0.";
   console.log(msg);
-  app.alert(msg, "Convert to Gradient");
+  app.alert(msg, TITLE);
   return;
 }
 
-// ─── Seedable PRNG (mulberry32) ──────────────────────────────────────────
+// ─── Seedable PRNG (mulberry32) ─────────────────────────────────────────
 function mulberry32(seed) {
   let a = seed >>> 0;
   return function () {
@@ -177,7 +213,7 @@ function buildRandomDeltas(seed, count) {
   return arr;
 }
 
-// ─── Angle jitter (only with extent = Manual angle) ──────────────────────
+// ─── Angle jitter (only with Extent = Manual angle) ─────────────────────
 function jitterOffsetDeg(cfg, leafIndex, sub) {
   if (cfg.extentMode !== 2 || !(cfg.jitterAmount > 0)) return 0;
   const rng = mulberry32((Math.imul(cfg.seed | 0, 1000003) + Math.imul(leafIndex, 7919) + Math.imul(sub, 104729) + 12345) >>> 0);
@@ -196,7 +232,7 @@ function cfgWithJitter(cfg, leafIndex, sub) {
   return off === 0 ? cfg : Object.assign({}, cfg, { angleDeg: cfg.angleDeg + off });
 }
 
-// ─── Geometry helpers ────────────────────────────────────────────────────
+// ─── Geometry helpers ───────────────────────────────────────────────────
 const SAMPLES_PER_SEGMENT = 24;
 
 function collectSamplePoints(node) {
@@ -342,7 +378,7 @@ function computeAxisForTextBB(bb, cfg) {
   return symmetrizeAxisForCenteredLinear({ start: refPt, end: extentPt }, cfg);
 }
 
-// ─── Colour helpers ──────────────────────────────────────────────────────
+// ─── Colour helpers ─────────────────────────────────────────────────────
 function clamp01(v) { return Math.max(0, Math.min(1, v)); }
 
 // stopMode: 0 = 2 stops, 1 = 3 stops, 2 = 5 stops
@@ -390,9 +426,9 @@ function buildStops(baseHsl, facL, facS, facA, stopMode, reverseL, reverseS) {
   ];
 }
 
-// ─── FillDescriptor for a VECTOR object ──────────────────────────────────
+// ─── FillDescriptor for a VECTOR object ─────────────────────────────────
 function buildGradientFDFor(node, baseFD, cfg, leafIndex, randomDeltas) {
-  const baseHsl = baseHslOf(baseFD);   // v10: safe
+  const baseHsl = baseHslOf(baseFD);
   if (!baseHsl) return null;
 
   const cfgJ = cfgWithJitter(cfg, leafIndex, 0);
@@ -415,9 +451,9 @@ function buildGradientFDFor(node, baseFD, cfg, leafIndex, randomDeltas) {
   return FillDescriptor.create(gradFill, false, tr, baseFD.blendMode, false);
 }
 
-// ─── FillDescriptor for TEXT (local BBox → spread, isAnchoredToSpread) ──
+// ─── FillDescriptor for TEXT (local bbox → spread, isAnchoredToSpread) ──
 function buildGradientFDForText(baseFD, cfg, localBB, toSpreadTransform, facLOverride, facSOverride) {
-  const baseHsl = baseHslOf(baseFD);   // v10: safe
+  const baseHsl = baseHslOf(baseFD);
   if (!baseHsl) return null;
 
   const localAxis = computeAxisForTextBB(localBB, cfg);
@@ -455,6 +491,10 @@ function addTextFormatCommands(builder, node, baseFD, cfg, leafIndex, randomDelt
     if (n === 0) return 0;
     const bbFull = node.baseBox;
     for (let k = 0; k < n; k++) {
+      // v11: for strokes, only process characters with a real stroke width
+      if (usePen) {
+        try { if (!textHasRealStroke(node.story.getGlyphAtts(markIdxs[k]))) continue; } catch (e) { continue; }
+      }
       const charBB = {
         x: bbFull.x + (k / n) * bbFull.width,
         y: bbFull.y,
@@ -486,7 +526,7 @@ function addTextFormatCommands(builder, node, baseFD, cfg, leafIndex, randomDelt
   return added;
 }
 
-// v10: every object protected individually; skipped objects are reported
+// v10: every object guarded individually; skipped objects are reported
 let lastSkipped = [];
 function applyGradients(cfg) {
   const randomDeltas = cfg.randomEnabled ? buildRandomDeltas(cfg.seed, leaves.length) : null;
@@ -500,12 +540,14 @@ function applyGradients(cfg) {
       if (isText) {
         const atts = node.story.getGlyphAtts(0);
         const baseFD = usePen ? atts.penFill : atts.brushFill;
+        if (usePen && !textHasRealStroke(atts)) return;          // v11: width 0 = no stroke
         if (!isSolidFD(baseFD) || !baseHslOf(baseFD)) { skipped.push(nodeName(node)); return; }
         const n = addTextFormatCommands(builder, node, baseFD, cfg, idx, randomDeltas, usePen);
         if (n === 0) skipped.push(nodeName(node));
         count += n;
         return;
       }
+      if (usePen && !nodeHasRealStroke(node)) return;              // v11: width 0 = no stroke
       const baseFD = usePen ? node.penFillDescriptor : node.brushFillDescriptor;
       if (!isSolidFD(baseFD)) { skipped.push(nodeName(node)); return; }
       const fd = buildGradientFDFor(node, baseFD, cfg, idx, randomDeltas);
@@ -531,7 +573,7 @@ function applyGradients(cfg) {
 
 // ─── Presets (prefix identical to the German version) ───────────────────
 const PRESETS_DIR = app.userDesktopPath + "/AffinityScriptPresets";
-const PRESET_PREFIX = "FarbverlaufWandeln_";
+const PRESET_PREFIX = "FarbverlaufWandeln_";   // identical to the German version
 
 function sanitizePresetName(name) {
   return String(name || "").trim().replace(/[^a-zA-Z0-9 _-]/g, "_").slice(0, 80);
@@ -624,13 +666,21 @@ function updatePreview(ctrls) {
   return n;
 }
 
-// ─── Dialog ──────────────────────────────────────────────────────────────
+function infoLine(includeStroke) {
+  return brushTargets.length + " object(s) with solid fill" +
+    ", " + penTargets.length + " with solid stroke" + (includeStroke ? " (included)" : "") +
+    (textTargetCount > 0 ? " (incl. " + textTargetCount + " text object(s))" : "") + "." +
+    (penSkippedNoWeight > 0 ? "\n" + penSkippedNoWeight + " object(s) without a stroke (width 0) are left unchanged." : "");
+}
+
+// ─── Dialog ─────────────────────────────────────────────────────────────
 let applyResult = false;
 let finalCfg = null;
 
 while (true) {
-  const dlg = Dialog.create("Convert to Gradient");
+  const dlg = Dialog.create(TITLE);
   dlg.initialWidth = 780;
+  dlg.isResizable = true;                       // v11: resizable dialog
 
   const colLeft = dlg.addColumn();
   const colRight = dlg.addColumn();
@@ -638,11 +688,7 @@ while (true) {
   colRight.widthProportion = 1;
 
   const grpInfo = colLeft.addGroup("");
-  const infoText = grpInfo.addStaticText(
-    "",
-    brushTargets.length + " object(s) with solid fill, " + penTargets.length + " with solid stroke found" +
-    (textTargetCount > 0 ? " (incl. " + textTargetCount + " text object(s))" : "") + ".",
-  );
+  const infoText = grpInfo.addStaticText("", infoLine(defIncludeStroke));
 
   const grpGeo = colLeft.addGroup("Gradient geometry");
   const gradTypeCombo = grpGeo.addComboBox("Gradient type", ["Linear", "Radial", "Elliptical"], defGradType);
@@ -674,7 +720,7 @@ while (true) {
   seedEditor.value = defSeed;
 
   const grpStroke = colRight.addGroup("Stroke");
-  const strokeCheck = grpStroke.addCheckBox("Include solid stroke (pen fill)", defIncludeStroke);
+  const strokeCheck = grpStroke.addCheckBox("Include solid stroke (width > 0 only)", defIncludeStroke);
 
   const grpText = colRight.addGroup("Text processing");
   const textModeCombo = grpText.addComboBox("Processing", ["Whole text", "Individual characters"], defTextMode);
@@ -710,11 +756,7 @@ while (true) {
       textModeCombo.isEnabled = textTargetCount > 0;
       reverseLCheck.isEnabled = facLEditor.value > 0;
       reverseSCheck.isEnabled = facSEditor.value > 0;
-      infoText.setText(
-        brushTargets.length + " object(s) with solid fill" +
-        (strokeCheck.value ? ", " + penTargets.length + " with solid stroke (included)" : "") +
-        (textTargetCount > 0 ? " (incl. " + textTargetCount + " text object(s))" : "") + ".",
-      );
+      infoText.setText(infoLine(strokeCheck.value));
     } finally {
       isUpdatingUi = false;
     }
@@ -817,7 +859,7 @@ while (true) {
   break;
 }
 
-// ─── Commit: discard the preview, re-apply with the final configuration ─
+// ─── Commit: discard preview, re-apply with final configuration ────────
 if (!applyResult) return;
 
 if (hasPreview) rollbackToPosition(posBeforePreview);

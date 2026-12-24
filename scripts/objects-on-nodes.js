@@ -1,4 +1,4 @@
-// Objects on Nodes v14
+// Objects on Nodes v15
 // Places duplicates of the objects of a "base" group onto the curve nodes (anchor points) of
 // the objects of a "target" group, including all subgroups. Each node receives exactly one
 // base-object duplicate, centred on the node. Nodes closer than the distance tolerance are
@@ -13,6 +13,12 @@
 // v11: few history steps (duplicating in rounds, CompoundCommands).
 // v12: GUI split into tabs (pages), as in "Transform Objects" v8.
 // v13: Affinity 3.3.3 - toColour() for gradient stops.
+//
+// v15: stroke width as in Power Duplicate v63 / Form on Path v55 (tab 3, group "Stroke"):
+//      Scale stroke / Keep constant / Use object setting (default = previous behaviour).
+//      The command sets the VISIBLE width, starting from the base object's effective width;
+//      factor per copy = geometric mean of the copy transform (incl. size jitter). Also works
+//      for artistic/frame text (stroke lives in the glyph attributes).
 //
 // v14: performance and robust undo (result unchanged, compared live against v13):
 //   • Duplicate and place in ONE command: every copy is created directly with its placement
@@ -33,7 +39,7 @@
 //     original position); notices (no nodes / skipped) are shown for the preview too.
 (function () {
     const { Document } = require('/document');
-    const { Selection } = require('/selections');
+    const { Selection, TextSelection } = require('/selections');
     const { DocumentCommand, AddChildNodesCommandBuilder, CompoundCommandBuilder } = require('/commands');
     const { ContainerNodeDefinition } = require('/nodes');
     const { Colour, Gradient } = require('/colours');
@@ -44,6 +50,8 @@
     const { Dialog, DialogResult, UnitType } = require('/dialog');
     const { app } = require('/application');
     const { StoryDelta } = require('/storydelta');
+    const { LineStyleMask } = require('/linestyle');
+    const storyMod = require('/story');
 
     const TITLE = 'Objects on Nodes';
     const doc = Document.current;
@@ -73,6 +81,64 @@
         let p = node.parent;
         while (p) { const q = p.transform.data; m = mMul([q[0], q[1], q[2], q[3], q[4], q[5]], m); p = p.parent; }
         return m;
+    }
+
+    // ---------- v15: stroke width (as Power Duplicate v63 / Form on Path v55) ----------
+    // 0 = Scale stroke, 1 = Keep constant, 2 = Use object setting (default = previous behaviour)
+    const STROKE_DEF = 2;
+    const StoryRangeCls = storyMod.StoryRange || (storyMod.Story && storyMod.Story.Range);
+    function isTextNodeS(node) { const tag = node[Symbol.toStringTag] || ''; return tag === 'ArtTextNode' || tag === 'FrameTextNode'; }
+    function lineScaleOfTF(xf) { try { const d = xf.data; return Math.sqrt(Math.abs(d[0] * d[4] - d[1] * d[3])); } catch (e) { return 1; } }
+    function nodeScale(node) { try { const m = spreadMat(node); return Math.sqrt(Math.abs(m[0] * m[4] - m[1] * m[3])); } catch (e) { return 1; } }
+    // The command sets the VISIBLE (effective) width; starting point is the original's effective width.
+    function addStrokeWeight(batch, dupNode, origNode, mode, s) {
+        if (mode !== 0 && mode !== 1) return 0;
+        if (!(s > 0) || Math.abs(s - 1) < 1e-4) return 0;
+        if (isTextNodeS(dupNode)) return addTextStrokeWeight(batch, dupNode, origNode, mode, s);
+        let n = 0;
+        if (dupNode.isGroupNode) {
+            const dc = [], oc = []; for (const ch of dupNode.children) dc.push(ch); for (const ch of origNode.children) oc.push(ch);
+            const len = Math.min(dc.length, oc.length);
+            for (let i = 0; i < len; i++) n += addStrokeWeight(batch, dc[i], oc[i], mode, s);
+            return n;
+        }
+        let li = null; try { li = origNode.lineStyleInterface; } catch (e) { /* no stroke */ }
+        if (!li) return 0;
+        try { if (!li.isLineStyleVisible) return 0; } catch (e) { /* ignore */ }
+        let lsd = null; try { lsd = li.lineStyleDescriptor; } catch (e) { /* ignore */ }
+        if (!lsd) return 0;
+        let w0 = 0; try { w0 = lsd.lineStyle.weight; } catch (e) { /* ignore */ }
+        if (!(w0 > 0)) return 0;
+        let e0 = w0; try { const ew = lsd.effectiveWeight(li.domainTransform, li.scalarDomainTransform); if (ew > 0) e0 = ew; } catch (e) { /* ignore */ }
+        const f = ((mode === 0) ? e0 * s : e0) / w0;
+        try { batch.add(DocumentCommand.createSetLineStyleDescriptor(Selection.create(doc, [dupNode]), lsd.cloneScaled(f), { lineStyleMask: LineStyleMask.Weight })); n++; } catch (e) { /* ignore */ }
+        return n;
+    }
+    // Text: the stroke lives in the glyph attributes (per character range); the formatting command
+    // sets the VISIBLE width w0 x f. With "Scale with object" the visible starting width is
+    // w0 x the original's scale, otherwise w0.
+    function addTextStrokeWeight(batch, dupNode, origNode, mode, s) {
+        const runs = []; try { for (const r of origNode.story.glyphAttRuns) runs.push(r); } catch (e) { return 0; }
+        const lsO = nodeScale(origNode);
+        let n = 0;
+        for (const r of runs) {
+            let ga = null, lsd = null; try { ga = r.glyphAtts; lsd = ga.lineStyleDescriptor; } catch (e) { /* ignore */ }
+            if (!lsd) continue;
+            let w0 = 0; try { w0 = lsd.lineStyle.weight; } catch (e) { /* ignore */ }
+            if (!(w0 > 0)) continue;
+            try { const pf = ga.penFill.fill; if ((pf[Symbol.toStringTag] || pf.constructor.name) === 'NoFill') continue; } catch (e) { /* ignore */ }
+            let sc = false; try { sc = !!lsd.isScale; } catch (e) { /* ignore */ }
+            const e0 = sc ? w0 * lsO : w0;
+            const f = ((mode === 0) ? e0 * s : e0) / w0;
+            if (!(f > 0) || Math.abs(f - 1) < 1e-4) continue;
+            try {
+                let sel;
+                if (runs.length === 1) sel = Selection.create(doc, [dupNode]);
+                else { sel = Selection.create(doc, dupNode); sel.addSubSelectionForNode(dupNode, TextSelection.create([new StoryRangeCls(r.begin, r.end)])); }
+                batch.add(DocumentCommand.createFormatText(sel, StoryDelta.createGlyphLineStyleDescriptor(lsd.cloneScaled(f)))); n++;
+            } catch (e) { console.log('Text stroke: ' + e); }
+        }
+        return n;
     }
 
     // ---------- v14: undo without counting ----------
@@ -487,6 +553,10 @@
     const gSizePxX = pageGroup(2, cA, 'Size X jitter (px)');
     const edSizePxXMin = gSizePxX.addUnitValueEditor('Min', UnitType.Pixel, UnitType.Pixel, null); edSizePxXMin.value = 0;
     const edSizePxXMax = gSizePxX.addUnitValueEditor('Max', UnitType.Pixel, UnitType.Pixel, null); edSizePxXMax.value = 0;
+    // v15: stroke width
+    const gKontur = pageGroup(2, cA, 'Stroke');
+    const cbStroke = gKontur.addComboBox('Stroke width', ['Scale stroke', 'Keep constant', 'Use object setting'], STROKE_DEF);
+    try { cbStroke.selectedIndex = STROKE_DEF; } catch (e) { /* ignore */ }
     const gSizePxY = pageGroup(2, cB, 'Size Y jitter (px)');
     const edSizePxYMin = gSizePxY.addUnitValueEditor('Min', UnitType.Pixel, UnitType.Pixel, null); edSizePxYMin.value = 0;
     const edSizePxYMax = gSizePxY.addUnitValueEditor('Max', UnitType.Pixel, UnitType.Pixel, null); edSizePxYMax.value = 0;
@@ -500,6 +570,8 @@
     rNav.selectedIndex = 0;
     showPage(0);
     try { rNav.setOnValueChangedHandler(() => { showPage(rNav.selectedIndex); }); } catch (e) { /* ignore */ }
+
+    function readStroke() { let i = STROKE_DEF; try { i = cbStroke.selectedIndex; } catch (e) { /* ignore */ } return (i === 0 || i === 1 || i === 2) ? i : STROKE_DEF; }
 
     function readParams() {
         return {
@@ -517,7 +589,8 @@
             sizePxXMin: edSizePxXMin.value, sizePxXMax: edSizePxXMax.value,
             sizePxYMin: edSizePxYMin.value, sizePxYMax: edSizePxYMax.value,
             sizePctXMin: edSizePctXMin.value, sizePctXMax: edSizePctXMax.value,
-            sizePctYMin: edSizePctYMin.value, sizePctYMax: edSizePctYMax.value
+            sizePctYMin: edSizePctYMin.value, sizePctYMax: edSizePctYMax.value,
+            strokeMode: readStroke()
         };
     }
 
@@ -562,6 +635,7 @@
         if (p.sizePctXMax != null) edSizePctXMax.value = p.sizePctXMax;
         if (p.sizePctYMin != null) edSizePctYMin.value = p.sizePctYMin;
         if (p.sizePctYMax != null) edSizePctYMax.value = p.sizePctYMax;
+        try { cbStroke.selectedIndex = (p.strokeMode != null) ? p.strokeMode : STROKE_DEF; } catch (e) { /* ignore */ }
     }
 
     function getPresetDir() {
@@ -634,7 +708,7 @@
             if (!si.m || !si.bb) { skipped++; continue; }
             const tf = placeAtPointTF(si, uniquePoints[i], p);
             if (!tf) { skipped++; continue; }
-            plan.push({ s, tf, dh, ds, dl, da });
+            plan.push({ s, tf, dh, ds, dl, da, ls: lineScaleOfTF(tf) });
         }
         if (plan.length === 0) return { skipped, placed: 0, noNodes: false };
 
@@ -656,7 +730,7 @@
         for (const d of dups) created.push(d);
         if (dups.length !== plan.length) throw new Error('Copies: ' + dups.length + ' instead of ' + plan.length);
 
-        // 3) colour jitter, sorting-in (same order as v13) and group behind the target as ONE compound
+        // 3) colour jitter, stroke width (v15), sorting-in (same order as v13) and group behind the target as ONE compound
         const b2 = makeBatch();
         for (let k = 0; k < plan.length; k++) {
             const pl = plan[k], dup = dups[k], src = srcArr[pl.s];
@@ -670,6 +744,9 @@
                     if (pfd) addFDCommand(b2, dup, jitterOwnFillDescriptor(pfd, pl.dh, pl.ds, pl.dl, pl.da, p.transferBlend), true);
                 }
             } catch (e) { /* colour not changeable: copy keeps its original colour */ }
+            if (p.strokeMode === 0 || p.strokeMode === 1) {
+                try { addStrokeWeight(b2, dup, src, p.strokeMode, pl.ls); } catch (e) { /* stroke stays */ }
+            }
         }
         for (const d of dups) b2.add(DocumentCommand.createMoveNodes(d.selfSelection, newGroup, NodeMoveType.Inside, NodeChildType.Main));
         b2.add(DocumentCommand.createMoveNodes(newGroup.selfSelection, groups.dst, NodeMoveType.After, NodeChildType.Main));

@@ -1,6 +1,12 @@
 'use strict';
 
-// ── Gradient Tweak v35 EN ─────────────────────────────────────
+// ── Gradient Tweak v36 EN ─────────────────────────────────────
+// v36: "Re-roll" button in the Random section. Seed = 0 -> re-roll (every click
+//      draws a new random value; the shown value is kept until the next click,
+//      OK applies exactly the preview). Seed <> 0 -> constant, reproducible
+//      random value (button greyed out).
+//      GUI split into 2 tabs: "Gradient & Stops" / "Colour & Random"
+//      (tab selector, status and tools always visible on the left).
 // v35: Saturation/lightness jitter: Min and Max each -100..+100 (e.g. +20..+50
 //      possible). New option ABSOLUTE (percentage points added) or RELATIVE
 //      (% of value, value*(1+r)). v33 presets (+/-x relative) load exactly as relative.
@@ -331,6 +337,9 @@ function checkMarkerWarning(count) {
     'Many colour stops');
 }
 
+// v36: random seed 1..999999 for "Re-roll" (seed field = 0)
+function randomSeed() { return 1 + Math.floor(Math.random() * 999999); }
+
 if (sel.length === 0) {
   showMsg('Please select an object first.');
 } else {
@@ -352,35 +361,56 @@ if (sel.length === 0) {
     noStroke:  'No selected object has a gradient stroke.',
   };
 
-  const dlg = Dialog.create('Gradient Tweak v35');
-  dlg.initialWidth = 820;
+  // v36: GUI in 2 tabs. Left column (always visible): tab selector, status,
+  // tools. Two fixed columns on the right whose groups are shown/hidden per tab.
+  const dlg = Dialog.create('Gradient Tweak v36');
+  dlg.initialWidth = 900;
   dlg.setIsResizable(true);
-  const col1 = dlg.addColumn();
-  const col2 = dlg.addColumn();
-  col1.widthProportion = 0.5;
-  col2.widthProportion = 0.5;
+  const colNav = dlg.addColumn();
+  const colA   = dlg.addColumn();
+  const colB   = dlg.addColumn();
+  colNav.widthProportion = 0.24;
+  colA.widthProportion   = 0.38;
+  colB.widthProportion   = 0.38;
 
-  const grp0  = col1.addGroup(label.srcGrp);
+  const grpNav = colNav.addGroup('Tabs');
+  const TAB_NAMES = ['Gradient & Stops', 'Colour & Random'];
+  const rgTab  = grpNav.addRadioGroup('', TAB_NAMES, 0);
+  rgTab.selectedIndex = 0;
+
+  const grp7       = colNav.addGroup('Status');
+  const statusText = grp7.addStaticText('', 'Ready.');
+
+  const grpTools      = colNav.addGroup('Tools');
+  const btnReset      = grpTools.addButton('Reset (original)');
+  const btnPresetSave = grpTools.addButton('Save preset');
+  const btnPresetLoad = grpTools.addButton('Load preset');
+
+  // ── Tab 1: Gradient & Stops ──
+  const grp0  = colA.addGroup(label.srcGrp);
   const rgSrc = grp0.addRadioGroup('', [label.fillOpt, label.strokeOpt], 0);
+  rgSrc.selectedIndex = 0;
 
-  const grp1    = col1.addGroup('Colour Blending');
+  const grp1    = colA.addGroup('Colour Blending');
   const rgBlend = grp1.addRadioGroup('',
     ['Linear', 'Colour wheel CW', 'Colour wheel CCW'], 0);
+  rgBlend.selectedIndex = 0;
   const cbAltCW = grp1.addCheckBox('Alternate CW/CCW when mirroring', false);
 
-  const grp2  = col1.addGroup('Duplicates');
+  const grp2  = colA.addGroup('Duplicates');
   const dupEd = grp2.addUnitValueEditor('Count', 'none', 'none', 2, 2, 32);
   dupEd.value = 2;
   const rgDup = grp2.addRadioGroup('',
     ['No duplicate', 'Duplicate', 'Duplicate and mirror'], 0);
+  rgDup.selectedIndex = 0;
   dupEd.isEnabled = false;
 
-  const grp3  = col1.addGroup('Stop spacing - Power function');
+  const grp3  = colB.addGroup('Stop spacing - Power function');
   const expEd = grp3.addUnitValueEditor('Exponent', 'none', 'none', 1, 0.1, 10.0);
   expEd.value = 1.0;
   grp3.addStaticText('', 'Exp < 1: denser at end  |  Exp > 1: denser at start');
 
-  const grp4     = col2.addGroup('Stop spacing - Jitter');
+  const grp4     = colB.addGroup('Stop spacing - Jitter');
   const cbJit    = grp4.addCheckBox('Enable jitter', false);
   const jitMinEd = grp4.addUnitValueEditor('Min. jitter %', 'none', 'none', -30, -99, 0);
   jitMinEd.value = -30;
@@ -389,11 +419,11 @@ if (sel.length === 0) {
   jitMinEd.isEnabled = false;
   jitMaxEd.isEnabled = false;
 
-  const grp5      = col2.addGroup('Colour stops - Colour jitter');
+  // ── Tab 2: Colour & Random ──
+  const grp5      = colA.addGroup('Colour stops - Colour jitter');
   const cbColJit  = grp5.addCheckBox('Enable colour jitter', false);
   const hueJitEd  = grp5.addUnitValueEditor('Hue +/- degrees', 'none', 'none', 0, 0, 180);
   hueJitEd.value = 0;
-  // v35: saturation/lightness: Min/Max each -100..+100 %, absolute/relative mode
   const satMinEd   = grp5.addUnitValueEditor('Saturation Min %', 'none', 'none', 0, -100, 100);
   satMinEd.value = 0;
   const satMaxEd   = grp5.addUnitValueEditor('Saturation Max %', 'none', 'none', 0, -100, 100);
@@ -403,26 +433,46 @@ if (sel.length === 0) {
   const lightMaxEd = grp5.addUnitValueEditor('Lightness Max %', 'none', 'none', 0, -100, 100);
   lightMaxEd.value = 0;
   const rgJitMode  = grp5.addRadioGroup('', ['Absolute (percentage points)', 'Relative (% of value)'], 0);
+  rgJitMode.selectedIndex = 0;
   const alphaJitEd = grp5.addUnitValueEditor('Alpha %', 'none', 'none', 0, -100, 100);
   alphaJitEd.value = 0;
   hueJitEd.isEnabled = false; alphaJitEd.isEnabled = false; rgJitMode.isEnabled = false;
   satMinEd.isEnabled = false; satMaxEd.isEnabled = false;
   lightMinEd.isEnabled = false; lightMaxEd.isEnabled = false;
 
-  const grp6   = col2.addGroup('Random');
-  const seedEd = grp6.addUnitValueEditor('Seed', 'none', 'none', 1, 0, 999999);
+  const grp6      = colB.addGroup('Random');
+  const seedEd    = grp6.addUnitValueEditor('Seed', 'none', 'none', 1, 0, 999999);
   seedEd.value = 1;
+  // v36: "Re-roll" – only active with seed = 0
+  const btnReroll = grp6.addButton('Re-roll');
+  grp6.addStaticText('', 'Seed = 0: re-roll (every click a new random value)');
   grp6.addStaticText('', multi
-    ? 'Same seed per object = reproducible'
-    : 'Same seed = reproducible result');
+    ? 'Seed <> 0: constant random value (same seed per object)'
+    : 'Seed <> 0: constant, reproducible random value');
+  const rollInfo  = grp6.addStaticText('', '');
 
-  const grp7        = col2.addGroup('Status');
-  const statusText  = grp7.addStaticText('', 'Ready.');
+  const TAB_GROUPS = [
+    [grp0, grp1, grp2, grp3, grp4],
+    [grp5, grp6]
+  ];
+  function showTab(idx) {
+    try {
+      for (let t = 0; t < TAB_GROUPS.length; t++)
+        for (const g of TAB_GROUPS[t]) g.isVisible = (t === idx);
+    } catch (e) {
+      // fallback: keep everything visible
+      try { for (const list of TAB_GROUPS) for (const g of list) g.isVisible = true; } catch (e2) {}
+    }
+  }
 
-  const grpTools     = col2.addGroup('Tools');
-  const btnReset      = grpTools.addButton('Reset (original)');
-  const btnPresetSave = grpTools.addButton('Save preset');
-  const btnPresetLoad = grpTools.addButton('Load preset');
+  // v36: re-roll state. Seed field 0 -> rolledSeed is used and kept until
+  // "Re-roll" is clicked (preview = result on OK).
+  let rolledSeed = randomSeed();
+  function isRollMode()     { return Math.round(seedEd.value) === 0; }
+  function effectiveSeed(f) {
+    const s = Math.round(f.seed);
+    return s === 0 ? rolledSeed : (s || 1);
+  }
 
   function updateEnabled() {
     dupEd.isEnabled      = rgDup.selectedIndex > 0;
@@ -435,6 +485,9 @@ if (sel.length === 0) {
     lightMaxEd.isEnabled = cbColJit.value;
     alphaJitEd.isEnabled = cbColJit.value;
     rgJitMode.isEnabled  = cbColJit.value;
+    const roll = isRollMode();
+    try { btnReroll.isEnabled = roll; } catch (e) {}
+    rollInfo.text = roll ? 'Current random value: ' + rolledSeed : '';
   }
 
   function collectFields() {
@@ -459,10 +512,7 @@ if (sel.length === 0) {
     if (d.jitMin      != null) jitMinEd.value        = d.jitMin;
     if (d.jitMax      != null) jitMaxEd.value        = d.jitMax;
     if (d.colJitOn    != null) cbColJit.value        = d.colJitOn;
-    // v33: older presets (before v33) have no hueJit -> 0
     hueJitEd.value = (d.hueJit != null) ? d.hueJit : 0;
-    // v34/v35: Min/Max; older presets (satJit/lightJit, relative +/-)
-    // are loaded as -x..+x (and flagged "relative" below).
     if (d.satMin != null || d.satMax != null) {
       satMinEd.value = (d.satMin != null) ? d.satMin : 0;
       satMaxEd.value = (d.satMax != null) ? d.satMax : 0;
@@ -477,7 +527,6 @@ if (sel.length === 0) {
       const x = Math.abs(d.lightJit || 0);
       lightMinEd.value = -x; lightMaxEd.value = x;
     }
-    // v35: mode; presets without Min/Max (v33, satJit/lightJit relative +/-x) -> relative (exact)
     if (d.jitMode != null) rgJitMode.selectedIndex = d.jitMode;
     else rgJitMode.selectedIndex = (d.satMin == null && d.satMax == null && d.lightMin == null && d.lightMax == null
                                     && (d.satJit || d.lightJit)) ? 1 : 0;
@@ -486,7 +535,6 @@ if (sel.length === 0) {
     updateEnabled();
   }
 
-  // v31: plans from the current dialog values (read from the original, no change)
   function computePlans(f) {
     doc.clearPreviews();
     const usePen   = f.src === 1;
@@ -496,7 +544,7 @@ if (sel.length === 0) {
     const expVal   = Math.max(0.1, f.exp);
     const jitMin   = f.jitMin;
     const jitMax   = Math.max(jitMin, f.jitMax);
-    const seedVal  = Math.round(f.seed) || 1;
+    const seedVal  = effectiveSeed(f);   // v36
     const hueJit   = Math.max(0, f.hueJit || 0);
 
     const plans = [];
@@ -516,11 +564,20 @@ if (sel.length === 0) {
       plans.push({ node: tgt, newFd, stopCount: newStops.length, rangeInfo: rInfo });
     }
     const maxStopCount = plans.length ? Math.max(...plans.map(p => p.stopCount)) : 0;
-    return { plans, usePen, maxStopCount };
+    return { plans, usePen, maxStopCount, seedVal };
   }
 
-  // v31: native live preview (no history entry)
-  function updatePreview() {
+  // v36: recompute the preview only when parameters or the effective seed changed
+  // (switching tabs does not trigger a recompute).
+  let lastPreviewKey = null;
+  function previewKey() {
+    const f = collectFields();
+    return JSON.stringify(f) + '|' + effectiveSeed(f);
+  }
+  function updatePreview(force) {
+    const key = previewKey();
+    if (!force && key === lastPreviewKey) return;
+    lastPreviewKey = key;
     doc.clearPreviews();
     try {
       const r = computePlans(collectFields());
@@ -531,25 +588,38 @@ if (sel.length === 0) {
       runCommand(doc, makeCommand(doc, r.plans, r.usePen), true);
       statusText.text = 'Preview: ' + r.plans.length + ' of ' + targetNodes.length +
         ' object(s), max. ' + r.maxStopCount + ' colour stops' +
-        (r.maxStopCount > WARN_THRESHOLD ? ' (many!)' : '') + '.';
+        (r.maxStopCount > WARN_THRESHOLD ? ' (many!)' : '') +
+        (isRollMode() ? ', random value ' + r.seedVal : '') + '.';
     } catch (e) {
       doc.clearPreviews();
+      lastPreviewKey = null;
       statusText.text = 'Error: ' + (e && e.message ? e.message : String(e));
     }
   }
 
-  // v32: original display after "Reset" (stays until a parameter changes)
   let showOriginal = false, resetKey = null;
   dlg.setOnControlValueChangedHandler(() => {
     updateEnabled();
-    if (showOriginal && JSON.stringify(collectFields()) === resetKey) { doc.clearPreviews(); return; }
-    showOriginal = false;
-    updatePreview();
+    showTab(rgTab.selectedIndex);
+    if (showOriginal && JSON.stringify(collectFields()) === resetKey) return;
+    if (showOriginal) { showOriginal = false; updatePreview(true); return; }
+    updatePreview(false);
   });
 
+  btnReroll.setOnClickHandler(() => {
+    if (!isRollMode()) {
+      statusText.text = 'Re-roll only with seed = 0 (seed <> 0 is constant).';
+      return;
+    }
+    rolledSeed = randomSeed();
+    showOriginal = false;
+    updateEnabled();
+    updatePreview(true);
+  });
   btnReset.setOnClickHandler(() => {
     showOriginal = true;
     resetKey = JSON.stringify(collectFields());
+    lastPreviewKey = null;
     doc.clearPreviews();
     statusText.text = 'Original shown (changing a parameter shows the preview again).';
   });
@@ -572,19 +642,22 @@ if (sel.length === 0) {
       const data = JSON.parse(File.readAll(path).toString());
       applyFields(data);
       showOriginal = false;
-      updatePreview();
+      updatePreview(true);
       statusText.text = 'Preset loaded: ' + baseName(path);
     } catch (e) { statusText.text = 'Error loading: ' + e.message; }
   });
 
-  // ── Dialog: OK applies, Cancel discards ──────────────────────
+  updateEnabled();
+  showTab(0);
+
+  // ── Dialog: OK applies (with the random value currently shown), Cancel discards ──
   while (true) {
-    if (!showOriginal) updatePreview();
+    if (!showOriginal) updatePreview(true);
     const result = dlg.runModal();
     doc.clearPreviews();
+    lastPreviewKey = null;
 
     if (!result || result.value !== DialogResult.Ok.value) break;
-    // v32: original shown -> close without changes
     if (showOriginal) break;
 
     const r = computePlans(collectFields());

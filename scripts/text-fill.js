@@ -1,6 +1,6 @@
 'use strict';
 // ============================================================
-// Text Fill v9
+// Text Fill v10
 // Fills a closed shape (also several shapes — each one SEPARATELY
 // and independently, each clipped into its own shape —, also with
 // holes) with the selected text objects (artistic text and/or
@@ -27,6 +27,9 @@
 //   factor = size factor of the copy (variance/min/max height). It is only set when the
 //   result differs from the automatic behaviour. Note: the stroke style of the first
 //   character then applies to the whole text.
+// v10: fix for Affinity 3.3.4: Curve.generatePolygon() now returns a Polygon object
+//   directly; the extra new Polygon(...) in buildShapePolygons threw
+//   "expected PolygonHandle" -> placement failed and everything was rolled back.
 // ============================================================
 const { Document }                   = require('/document');
 const { Dialog, DialogResult }       = require('/dialog');
@@ -305,7 +308,9 @@ function buildShapePolygons(node) {
     for (let i = 0; i < pc.curveCount; i++) {
         const curve = pc.at(i);
         if (curve.isEmpty) continue;
-        const polyRaw = new Polygon(curve.generatePolygon(0.5));
+        // v10: generatePolygon returns a Polygon object directly since 3.3.4
+        const gp = curve.generatePolygon(0.5);
+        const polyRaw = (gp instanceof Polygon) ? gp : new Polygon(gp);
         const pts = [];
         for (let j = 0; j < polyRaw.pointCount; j++) pts.push(tf.applyToPoint(polyRaw.getPoint(j)));
         if (pts.length < 3) continue;
@@ -605,7 +610,7 @@ function performFill(params) {
         const pct = totalTargetArea > 0 ? Math.round(totalFilledArea / totalTargetArea * 100) : 0;
         const summary = 'Placed: ' + totalPlaced + '\nSkipped: ' + totalSkipped + '\nCovered area: ~' + pct + '%' +
             (targetNodes.length > 1 ? '\n(' + targetNodes.length + ' shapes filled/clipped separately)' : '');
-        console.log('Text Fill v9: ' + summary.replace(/\n/g, ' | ') + ' → "' + baseName + '"');
+        console.log('Text Fill v10: ' + summary.replace(/\n/g, ' | ') + ' → "' + baseName + '"');
         return { groups: subGroups, summary };
     } catch (e) {
         // rollback: only objects created by this run (groups, copies, templates) - never the user's

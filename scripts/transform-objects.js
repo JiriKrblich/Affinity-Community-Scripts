@@ -1,31 +1,36 @@
 // =====================================================================
-// Transform Objects / Objekte Transformieren  — v10 (EN)
-// Transforms the objects of a group (or several selected objects) in sequence.
-// Values run from the first to the last object (start → end) for width, height, size,
-// rotation, offset X/Y, radial offset, opacity and HSL; plus jitter (uniform or Gaussian,
-// increasing/decreasing along the sequence). Reference point: anchor per object or _PD.
-// v2–v7: see earlier versions (orders, sequence pattern, sub-sequences, counting …).
-// v8: GUI organised in 6 tabs (pages).
-// v9 (Affinity 3.3.3): toColour() for gradient stops; HSL on text via formatText.
-// v10: performance and robust preview undo (result unchanged, compared live against v9):
-//   • Stacking paths (layer order, restack) linear instead of quadratic: per parent group the
-//     siblings are traversed only once (v9 searched all siblings for every object).
-//   • Command build in JavaScript matrices instead of engine Transform objects (pivot,
-//     rotation, scaling along object axes, own rotation) - faster live preview.
-//   • Preview fallback (if the native preview rejects a command): the preview is exactly ONE
-//     compound command and is discarded with exactly one undo. v9 rewound to a stored history
-//     position - with a full history (position stops counting) the old preview stayed and the
-//     next one was applied on top of it.
-//   • If a command fails mid-execution, an already created history entry is undone
-//     immediately (preview and OK).
-//     Presets (prefix OT_) are interchangeable with the German version.
+// Objekte Transformieren / Transform Objects  — v11d
+// Transformiert die Objekte einer Gruppe (bzw. mehrere ausgewählte Objekte) der Reihe nach.
+// Werte verlaufen vom ersten zum letzten Objekt (Anfang → Ende) für Breite, Höhe, Größe,
+// Drehung, Versatz X/Y, radialen Versatz, Deckkraft und HSL; dazu Jitter (gleichverteilt
+// oder Gauß, über die Reihe zu-/abnehmend). Referenzpunkt: Ankerpunkt je Objekt oder _PD.
+// v2–v7: siehe frühere Versionen (Reihenfolgen, Sequenzfolge, Teilfolgen, Zählung …).
+// v8: GUI in 6 Register (Seiten) gegliedert.
+// v9 (Affinity 3.3.3): toColour() für Verlaufsstopps; HSL auf Text über formatText.
+// v10: Performance und robuste Vorschau-Rücknahme (linearer Stapelpfad, JS-Matrizen,
+//   Vorschau als EIN Compound-Befehl).
+// v11: Gruppenbildung erweitert + Gruppentoleranz:
+//   • Gruppen (für Zählung, Bereich und „Auswahl je Gruppe neu beginnen") jetzt auch bei
+//     Winkel-Umlauf (Strahlen), Spirale (Windungen), Größe, Helligkeit und Farbton (Klassen).
+//   • Neuer Parameter „Gruppentoleranz" in % (Register 1): legt fest, wie weit Objekte
+//     innerhalb einer Gruppe voneinander abweichen dürfen. Gilt auch für Zeilen, Spalten,
+//     Links→Rechts, Oben→Unten, Diagonalen, Explosion (Abstand) und Attraktoren.
+//     50 % entspricht dem bisher festen Wert (Ergebnis wie v10). Der Wert wird je
+//     Reihenfolge gemerkt; Bezug der Prozentangabe wird im Dialog angezeigt.
+// v11b: GUI - „Zählung & Bereich“ von Register 2 auf Register 1 (Spalte 2 unter Struktur);
+//   Register 2 enthält nur noch Auswahl und Teilfolgen.
+// v11c: doppelte Gruppenanzeige unter „Zählung & Bereich“ entfernt (bleibt unter „Gruppenbildung“).
+// v11d: Konturbreite (Mitskalieren / Konstant halten) wirkt jetzt auch bei Grafik-/Rahmentext:
+//   die Textkontur liegt in den Glyphen-Attributen (je Zeichenbereich) und wird per
+//   Textformatierung gesetzt (wie Power Duplicate v63 / Form an Pfad v55).
+//   EN: stroke width (scale with object / keep constant) now also works for artistic/frame text.
 // =====================================================================
 'use strict';
 const LANG = 'en';   // 'de' | 'en'
 
 const { Document } = require('/document');
 const { DocumentCommand, CompoundCommandBuilder } = require('/commands');
-const { Selection } = require('/selections');
+const { Selection, TextSelection } = require('/selections');
 const { Transform } = require('/geometry');
 const { Dialog, DialogResult } = require('/dialog');
 const { UnitType } = require('/units');
@@ -36,14 +41,16 @@ const { Colour } = require('/colours');
 const { SolidFill } = require('/fills');
 const { LineStyleMask } = require('/linestyle');
 const { StoryDelta } = require('/storydelta');
+const storyMod = require('/story');
+const StoryRangeCls = storyMod.StoryRange || (storyMod.Story && storyMod.Story.Range);
 
 const MOVE_BEFORE = (NodeMoveType && NodeMoveType.Before !== undefined) ? NodeMoveType.Before : 0;
 const MOVE_AFTER  = (NodeMoveType && NodeMoveType.After  !== undefined) ? NodeMoveType.After  : 1;
 
-// v9: version-safe wrapping (3.3.3+: stop.colour is already a Colour)
+// v9: versionssicheres Einwickeln (3.3.3+: stop.colour ist bereits Colour)
 function toColour(c) { return (c instanceof Colour) ? c : new Colour(c); }
 
-// ---------------------------------------------------------------- Texts
+// ---------------------------------------------------------------- Texte
 const TXT = {
   de: {
     title: 'Objekte Transformieren',
@@ -63,6 +70,18 @@ const TXT = {
     windings: 'Windungen (Spirale)',
     distrib: 'Verteilung',
     distribs: ['Nach Rang (gleichmäßig)', 'Nach Position / Wert'],
+    grpGroup: 'Gruppenbildung',
+    tol: 'Gruppentoleranz',
+    tolHints: ['Keine Gruppen bei dieser Reihenfolge',
+               '% der mittleren Objekthöhe (Zeilen)', '% der mittleren Objekthöhe (Zeilen)',
+               '% der mittleren Objektbreite (Spalten)', '% der mittleren Objektbreite', '% der mittleren Objekthöhe',
+               '% der mittleren Objektgröße (Diagonale)', '% der mittleren Objektgröße (Diagonale)',
+               '% der mittleren Objektgröße (Abstand zum Zentrum)',
+               '% der mittleren Objektgröße (seitlich zum Strahl)',
+               '% der mittleren Objektgröße (vor dem Startstrahl → nächste Windung)',
+               '% Größenunterschied (Kantenlänge)', '% des Helligkeitsbereichs',
+               '% des Farbkreises (100 % = 360°)', 'Keine Gruppen bei dieser Reihenfolge',
+               'Keine Gruppen bei dieser Reihenfolge', '% der mittleren Objektgröße (Abstand zum _PD)'],
     grpSubset: 'Auswahl in der Reihe',
     seqMode: 'Auswahlmodus',
     seqModes: ['Jedes n-te Objekt', 'Sequenzfolge (bearbeiten / auslassen)'],
@@ -77,8 +96,8 @@ const TXT = {
     seqNote: (pat, n) => 'Muster: ' + pat + '  ·  ' + n + ' Teilfolgen',
     countMode: 'Zählung beginnt',
     countModes: ['Automatisch (bei Umkehren am Ende)', 'Immer am Anfang der Reihe', 'Immer am Ende der Reihe'],
-    seqPerGroup: 'Auswahl je Zeile/Spalte neu beginnen',
-    grpNote: (sizes) => sizes.length > 1 ? 'Gruppen (Zeile/Spalte/Ring): ' + sizes.length + '  ·  Größen: ' + sizes.slice(0, 14).join(',') + (sizes.length > 14 ? ' …' : '') : 'Gruppen: keine (diese Reihenfolge hat keine Zeilen/Spalten)',
+    seqPerGroup: 'Auswahl je Gruppe neu beginnen',
+    grpNote: (sizes) => sizes.length > 1 ? 'Gruppen: ' + sizes.length + '  ·  Größen: ' + sizes.slice(0, 14).join(',') + (sizes.length > 14 ? ' …' : '') : 'Gruppen: keine (eine Gruppe bzw. keine Gruppenbildung)',
     nthOff: 'Versatz (Start der Auswahl)',
     from: 'Von Objekt Nr.',
     to: 'Bis Objekt Nr. (0 = Ende)',
@@ -168,6 +187,18 @@ const TXT = {
     windings: 'Windings (spiral)',
     distrib: 'Distribution',
     distribs: ['By rank (even)', 'By position / value'],
+    grpGroup: 'Grouping',
+    tol: 'Group tolerance',
+    tolHints: ['No groups for this order',
+               '% of median object height (rows)', '% of median object height (rows)',
+               '% of median object width (columns)', '% of median object width', '% of median object height',
+               '% of median object size (diagonal)', '% of median object size (diagonal)',
+               '% of median object size (distance to centre)',
+               '% of median object size (sideways to the ray)',
+               '% of median object size (before the start ray → next winding)',
+               '% size difference (edge length)', '% of the lightness range',
+               '% of the colour wheel (100 % = 360°)', 'No groups for this order',
+               'No groups for this order', '% of median object size (distance to _PD)'],
     grpSubset: 'Selection within the sequence',
     seqMode: 'Selection mode',
     seqModes: ['Every n-th object', 'Sequence pattern (process / skip)'],
@@ -182,8 +213,8 @@ const TXT = {
     seqNote: (pat, n) => 'Pattern: ' + pat + '  ·  ' + n + ' sub-sequences',
     countMode: 'Counting starts',
     countModes: ['Automatic (at the end when reversed)', 'Always at the start of the sequence', 'Always at the end of the sequence'],
-    seqPerGroup: 'Restart selection in each row/column',
-    grpNote: (sizes) => sizes.length > 1 ? 'Groups (row/column/ring): ' + sizes.length + '  ·  Sizes: ' + sizes.slice(0, 14).join(',') + (sizes.length > 14 ? ' …' : '') : 'Groups: none (this order has no rows/columns)',
+    seqPerGroup: 'Restart selection in each group',
+    grpNote: (sizes) => sizes.length > 1 ? 'Groups: ' + sizes.length + '  ·  Sizes: ' + sizes.slice(0, 14).join(',') + (sizes.length > 14 ? ' …' : '') : 'Groups: none (one group or no grouping)',
     nthOff: 'Offset (start of selection)',
     from: 'From object no.',
     to: 'To object no. (0 = end)',
@@ -259,7 +290,7 @@ const TXT = {
 
 // ---------------------------------------------------------------- Defaults
 const DEF = {
-  order: 0, reverse: false, startAngle: 0, windings: 3, distrib: 0,
+  order: 0, reverse: false, startAngle: 0, windings: 3, distrib: 0, tol: 50,
   nth: 1, nthOff: 0, from: 1, to: 0,
   seqMode: 0, seqRun: 3, seqRunInc: 1, seqSkip: 2, seqSkipInc: 0, seqProg: 0, seqJitRound: false, countMode: 0, seqPerGroup: false,
   flatten: false, stack: 0,
@@ -274,7 +305,7 @@ const DEF = {
   seed: 1234, live: true
 };
 
-// ---------------------------------------------------------------- Document / selection
+// ---------------------------------------------------------------- Dokument / Auswahl
 const doc = Document.current;
 if (!doc) { app.alert(TXT.noDoc, TXT.title); throw new Error('no doc'); }
 const selNodes = doc.selection ? doc.selection.nodes.toArray() : [];
@@ -305,22 +336,22 @@ function leaves(n) {
   return [n];
 }
 
-// ---------------------------------------------------------------- v10: matrices in JavaScript
-// Affine [a,b,c,d,e,f]: x' = a*x + b*y + c, y' = d*x + e*y + f; mMul(A,B) = B first, then A
-// (corresponds to Transform A.multiply(B)).
+// ---------------------------------------------------------------- v10: Matrizen in JavaScript
+// Affin [a,b,c,d,e,f]: x' = a*x + b*y + c, y' = d*x + e*y + f; mMul(A,B) = erst B, dann A
+// (entspricht Transform A.multiply(B)).
 function mMul(A, B) { return [A[0]*B[0]+A[1]*B[3], A[0]*B[1]+A[1]*B[4], A[0]*B[2]+A[1]*B[5]+A[2], A[3]*B[0]+A[4]*B[3], A[3]*B[1]+A[4]*B[4], A[3]*B[2]+A[4]*B[5]+A[5]]; }
 function mApply(M, p) { return { x: M[0]*p.x + M[1]*p.y + M[2], y: M[3]*p.x + M[4]*p.y + M[5] }; }
 function mTr(x, y) { return [1, 0, x, 0, 1, y]; }
 function mRot(r) { const c = Math.cos(r), s = Math.sin(r); return [c, -s, 0, s, c, 0]; }
 function mScale(sx, sy) { return [sx, 0, 0, 0, sy, 0]; }
 function mLin(M) { return [M[0], M[1], 0, M[3], M[4], 0]; }
-function mInvLin(M) { const det = M[0]*M[4] - M[1]*M[3]; if (Math.abs(det) < 1e-300) throw new Error('singular'); return [M[4]/det, -M[1]/det, 0, -M[3]/det, M[0]/det, 0]; }
+function mInvLin(M) { const det = M[0]*M[4] - M[1]*M[3]; if (Math.abs(det) < 1e-300) throw new Error('singulär'); return [M[4]/det, -M[1]/det, 0, -M[3]/det, M[0]/det, 0]; }
 function mToTransform(M) { const t = Transform.createIdentity(); const d = t.data; for (let k = 0; k < 6; k++) d[k] = M[k]; return t; }
 function tfData(T) { const d = T.data; return [d[0], d[1], d[2], d[3], d[4], d[5]]; }
 
-// ---------------------------------------------------------------- Geometry helpers
+// ---------------------------------------------------------------- Geometrie-Helfer
 function isSpreadLike(n) { const t = tag(n); return t === 'SpreadNode' || t === 'DocumentNode'; }
-// v10: spread matrix as an array (parent chain up to the spread, as v9 composedSpreadTF)
+// v10: Spread-Matrix als Array (Elternkette bis zur Layoutseite, wie v9 composedSpreadTF)
 function composedSpreadM(node) {
   let M = tfData(node.transform);
   let p = node.parent;
@@ -333,7 +364,7 @@ function composedSpreadM(node) {
 function spreadBox(n) { try { return n.getSpreadBaseBox(false); } catch (e) { return null; } }
 const ANCHOR_REL = { 1: [0, 0], 2: [0, 0.5], 3: [0, 1], 4: [0.5, 0], 5: [0.5, 0.5], 6: [0.5, 1], 7: [1, 0], 8: [1, 0.5], 9: [1, 1] };
 
-// ---------------------------------------------------------------- Colour helpers
+// ---------------------------------------------------------------- Farb-Helfer
 function readBrushFD(n) {
   try { if (isText(n)) return n.storyInterface.story.getGlyphAtts(0).brushFill; } catch (e) { return null; }
   try { return n.hasBrushFill ? n.brushFillDescriptor : null; } catch (e) { return null; }
@@ -372,7 +403,7 @@ function shiftFD(fd, dH, dS, dL) {
   } catch (e) { console.log('HSL: ' + e); }
   return null;
 }
-// representative colour of an object (for sorting): {l, h, s}
+// repräsentative Farbe eines Objekts (für Sortierung): {l, h, s}
 function repColour(n) {
   for (const lf of leaves(n)) {
     const cols = fdColours(readBrushFD(lf));
@@ -385,7 +416,7 @@ function repColour(n) {
   return { l: 0.5, h: 0, s: 0 };
 }
 
-// ---------------------------------------------------------------- Collect objects
+// ---------------------------------------------------------------- Objekte erfassen
 let info = [], N = 0, pdNodes = [], pdPoints = [], pdPoint = null, pathData = null;
 let gx0, gy0, gx1, gy1, GW, GH, groupCentre, refW = 1, refH = 1;
 
@@ -406,7 +437,7 @@ function isPathNode(n) {
   try { const pc = n.curvesInterface.polyCurve; let pts = 0; for (let i = 0; i < pc.curveCount; i++) pts += pc.at(i).nodeCount; return pts >= 2; } catch (e) { return false; }
 }
 function samplePath(node) {
-  const F = composedSpreadM(node);   // v10: JS matrix instead of an engine call per sample point
+  const F = composedSpreadM(node);   // v10: JS-Matrix statt Engine-Aufruf je Abtastpunkt
   const pc = node.curvesInterface.polyCurve;
   const curves = [];
   let total = 0;
@@ -452,6 +483,22 @@ function nearestPD(x, y) {
   return best;
 }
 
+// v11d: Textkontur je Zeichenbereich (nur Bereiche mit sichtbarer Kontur)
+function textStrokeRuns(node) {
+  const out = [];
+  try {
+    for (const r of node.story.glyphAttRuns) {
+      let ga = null, lsd = null; try { ga = r.glyphAtts; lsd = ga.lineStyleDescriptor; } catch (e) {}
+      if (!lsd) continue;
+      let w = 0; try { w = lsd.lineStyle.weight; } catch (e) {}
+      if (!(w > 0)) continue;
+      try { const pf = ga.penFill.fill; if ((pf[Symbol.toStringTag] || pf.constructor.name) === 'NoFill') continue; } catch (e) {}
+      out.push({ begin: r.begin, end: r.end, lsd });
+    }
+  } catch (e) {}
+  return out;
+}
+
 function buildInfo(flatten) {
   const objs = collect(flatten);
   info = objs.map((n, idx) => {
@@ -467,7 +514,8 @@ function buildInfo(flatten) {
     let opacity = 1; try { const o = n.globalOpacity; if (typeof o === 'number' && isFinite(o)) opacity = o; } catch (e) {}
     const lv = leaves(n).map(l => {
       let lsd = null; try { lsd = l.hasPenFill ? l.lineStyleDescriptor : null; } catch (e) { lsd = null; }
-      return { node: l, text: isText(l), brush: readBrushFD(l), pen: readPenFD(l), lsd };
+      const txt = isText(l);
+      return { node: l, text: txt, brush: readBrushFD(l), pen: readPenFD(l), lsd, runs: txt ? textStrokeRuns(l) : null };
     });
     return { node: n, idx, sb, cx: sb.x + sb.width / 2, cy: sb.y + sb.height / 2, F, lb, fp, phi, wLoc, hLoc,
              opacity, leaves: lv, area: Math.abs(wLoc * hLoc), col: null };
@@ -495,9 +543,9 @@ function buildInfo(flatten) {
   computeStackPaths();
 }
 
-// v10: stacking paths linear. Objects are grouped by parent; per group the siblings are
-// traversed only once (the objects are almost always in sibling order).
-// Result identical to v9 stackPath(): [index on spread, …, index in own group].
+// v10: Stapelpfade linear. Objekte werden nach Elterngruppe sortiert; je Gruppe werden die
+// Geschwister nur einmal durchlaufen (die Objekte liegen fast immer in Geschwister-Reihenfolge vor).
+// Ergebnis identisch zu v9 stackPath(): [Index auf Layoutseite, …, Index in der eigenen Gruppe].
 function computeStackPaths() {
   const memo = [];
   function pathOf(n) {
@@ -544,7 +592,7 @@ function cmpPath(a, b) {
   return a.length - b.length;
 }
 
-// ---------------------------------------------------------------- Random
+// ---------------------------------------------------------------- Zufall
 function mulberry32(a) {
   return function () {
     a |= 0; a = (a + 0x6D2B79F5) | 0;
@@ -554,31 +602,42 @@ function mulberry32(a) {
   };
 }
 
-// ---------------------------------------------------------------- Order
+// ---------------------------------------------------------------- Reihenfolge
 function median(arr) { const a = arr.slice().sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : 0; }
 const TAU = 2 * Math.PI;
+
+// v11: Gruppentoleranz je Reihenfolge (Standardwerte; 50 % entspricht dem festen Wert bis v10)
+const TOL_DEF = { 11: 10, 12: 5, 13: 5 };
+function tolDefault(order) { return TOL_DEF[order] !== undefined ? TOL_DEF[order] : 50; }
+const NO_GROUP_ORDERS = [0, 14, 15];
+// sortierte Liste in Gruppen teilen: neue Gruppe, sobald isNew(objekt, erstesObjektDerGruppe)
+function splitGroups(sorted, isNew) {
+  const out = []; let grp = null, ref = null;
+  for (const o of sorted) { if (!grp || isNew(o, ref)) { grp = []; out.push(grp); ref = o; } grp.push(o); }
+  return out;
+}
 
 function rankAll(p) {
   const nx = o => (o.cx - gx0) / GW, ny = o => (o.cy - gy0) / GH;
   const ctr = pdPoint || groupCentre;
   const medW = median(info.map(o => o.sb.width)), medH = median(info.map(o => o.sb.height));
+  const medS = (medW + medH) / 2;
+  const tf = Math.max(0, Number(p.tol) || 0) / 100;   // v11: Toleranz als Faktor
   let ranked, key = null, groups = null;
+  const keyOv = new Map();                              // v11: Schlüssel über 0°/360° hinweg
+  const finish = gs => { groups = gs; return [].concat(...gs); };
+  // k = Sortier-/Gruppenschlüssel, k2 = Sortierung innerhalb der Gruppe (null = nach k belassen)
   const byKey = (k, k2, tol) => {
     const s = info.slice().sort((a, b) => (k(a) - k(b)) || (a.idx - b.idx));
-    const out = []; let grp = null, ref = 0;
-    for (const o of s) { if (!grp || k(o) - ref > tol) { grp = []; out.push(grp); ref = k(o); } grp.push(o); }
-    const res = [];
-    for (const g of out) { g.sort((a, b) => (k2(a) - k2(b)) || (a.idx - b.idx)); res.push(...g); }
-    groups = out;
-    return res;
+    const gs = splitGroups(s, (o, r) => k(o) - k(r) > tol + 1e-12);
+    if (k2) for (const g of gs) g.sort((a, b) => (k2(a) - k2(b)) || (a.idx - b.idx));
+    return finish(gs);
   };
-  const rows = () => {
-    const tol = Math.max(medH * 0.5, 1e-6);
-    const s = info.slice().sort((a, b) => a.cy - b.cy);
-    const rs = []; let row = null, ref = 0;
-    for (const o of s) { if (!row || o.cy - ref > tol) { row = []; rs.push(row); ref = o.cy; } row.push(o); }
-    for (const r of rs) r.sort((a, b) => a.cx - b.cx);
-    return rs;
+  const lines = (pos, cross, tol) => {
+    const s = info.slice().sort((a, b) => (pos(a) - pos(b)) || (a.idx - b.idx));
+    const gs = splitGroups(s, (o, r) => pos(o) - pos(r) > tol + 1e-12);
+    for (const g of gs) g.sort((a, b) => (cross(a) - cross(b)) || (a.idx - b.idx));
+    return gs;
   };
   const ang01 = o => {
     let a = Math.atan2(o.cy - ctr.y, o.cx - ctr.x) + Math.PI / 2 - p.startAngle * Math.PI / 180;
@@ -589,48 +648,94 @@ function rankAll(p) {
 
   switch (p.order) {
     case 0: ranked = info.slice().sort((a, b) => cmpPath(b.stack, a.stack)); break;
-    case 1: { const rs = rows(); ranked = [].concat(...rs); groups = rs; break; }
-    case 2: { const rs = rows().map((r, i) => (i % 2 ? r.slice().reverse() : r)); ranked = [].concat(...rs); groups = rs; break; }
-    case 3: {
-      const tol = Math.max(medW * 0.5, 1e-6);
-      const s = info.slice().sort((a, b) => a.cx - b.cx);
-      const cols = []; let col = null, ref = 0;
-      for (const o of s) { if (!col || o.cx - ref > tol) { col = []; cols.push(col); ref = o.cx; } col.push(o); }
-      ranked = [];
-      for (const c of cols) { c.sort((a, b) => a.cy - b.cy); ranked.push(...c); }
-      groups = cols;
+    case 1: ranked = finish(lines(o => o.cy, o => o.cx, medH * tf)); break;
+    case 2: ranked = finish(lines(o => o.cy, o => o.cx, medH * tf).map((r, i) => (i % 2 ? r.slice().reverse() : r))); break;
+    case 3: ranked = finish(lines(o => o.cx, o => o.cy, medW * tf)); break;
+    case 4: key = nx; ranked = byKey(nx, ny, tf * medW / GW); break;
+    case 5: key = ny; ranked = byKey(ny, nx, tf * medH / GH); break;
+    case 6: key = o => (nx(o) + ny(o)) / 2; ranked = byKey(key, nx, tf * 0.5 * (medW / GW + medH / GH)); break;
+    case 7: key = o => (nx(o) + 1 - ny(o)) / 2; ranked = byKey(key, nx, tf * 0.5 * (medW / GW + medH / GH)); break;
+    case 8: key = dist; ranked = byKey(key, ang01, tf * medS); break;
+    case 9: {
+      // v11: Strahlen - seitliche Abweichung vom ersten Objekt des Strahls ≤ Toleranz × Objektgröße
+      const T = tf * medS;
+      const lat = (o, r, da) => da * TAU * Math.max(dist(o), dist(r));
+      const s = info.slice().sort((a, b) => (ang01(a) - ang01(b)) || (dist(a) - dist(b)) || (a.idx - b.idx));
+      const gs = splitGroups(s, (o, r) => lat(o, r, ang01(o) - ang01(r)) > T + 1e-9);
+      if (gs.length > 1) {
+        const last = gs[gs.length - 1], r0 = gs[0][0];
+        if (last.every(o => lat(o, r0, 1 - ang01(o) + ang01(r0)) <= T + 1e-9)) {
+          for (const o of last) keyOv.set(o.idx, ang01(o) - 1);
+          gs.pop(); gs[0] = last.concat(gs[0]);
+        }
+      }
+      for (const g of gs) g.sort((a, b) => (dist(a) - dist(b)) || (a.idx - b.idx));
+      key = o => keyOv.has(o.idx) ? keyOv.get(o.idx) : ang01(o);
+      ranked = finish(gs);
       break;
     }
-    case 4: key = nx; ranked = byKey(nx, ny, 0.5 * medW / GW); break;
-    case 5: key = ny; ranked = byKey(ny, nx, 0.5 * medH / GH); break;
-    case 6: key = o => (nx(o) + ny(o)) / 2; ranked = byKey(key, nx, 0.25 * (medW / GW + medH / GH)); break;
-    case 7: key = o => (nx(o) + 1 - ny(o)) / 2; ranked = byKey(key, nx, 0.25 * (medW / GW + medH / GH)); break;
-    case 8: key = dist; ranked = byKey(key, ang01, 0.25 * (medW + medH)); break;
-    case 9: key = ang01; ranked = byKey(key, dist, 1e-4); break;
     case 10: {
+      // v11: Gruppe = Windung; Objekte knapp vor dem Startstrahl (≤ Toleranz) zählen zur nächsten Windung
       let rmax = 0; for (const o of info) rmax = Math.max(rmax, dist(o));
-      const W = Math.max(p.windings, 0.01);
-      key = o => { const a = ang01(o), r = rmax > 0 ? dist(o) / rmax : 0; const k = Math.round(r * W - a); return Math.max(k, 0) + a; };
-      ranked = byKey(key, dist, 1e-6);
+      const W = Math.max(p.windings, 0.01), T = tf * medS;
+      const wi = new Map();
+      for (const o of info) {
+        const a = ang01(o), r = rmax > 0 ? dist(o) / rmax : 0;
+        let w = Math.max(Math.round(r * W - a), 0), aa = a;
+        if (a > 0.75 && (1 - a) * TAU * dist(o) <= T + 1e-9) { w += 1; aa = a - 1; }
+        wi.set(o.idx, { w, aa });
+      }
+      key = o => { const q = wi.get(o.idx); return q.w + q.aa; };
+      const byW = new Map();
+      for (const o of info) { const w = wi.get(o.idx).w; if (!byW.has(w)) byW.set(w, []); byW.get(w).push(o); }
+      const gs = Array.from(byW.keys()).sort((a, b) => a - b).map(w => byW.get(w));
+      for (const g of gs) g.sort((a, b) => (key(a) - key(b)) || (dist(a) - dist(b)) || (a.idx - b.idx));
+      ranked = finish(gs);
       break;
     }
-    case 11: key = o => o.area; ranked = byKey(key, ny, 0); break;
-    case 12: for (const o of info) if (!o.col) o.col = repColour(o.node);
-             key = o => o.col.l; ranked = byKey(key, ny, 0); break;
-    case 13: for (const o of info) if (!o.col) o.col = repColour(o.node);
-             key = o => o.col.h; ranked = byKey(key, o => o.col.l, 0); break;
+    case 11: {
+      // v11: Größenklassen - Kantenlänge (√Fläche) höchstens Toleranz % über dem kleinsten der Klasse
+      key = o => o.area;
+      const s = info.slice().sort((a, b) => (a.area - b.area) || (ny(a) - ny(b)) || (a.idx - b.idx));
+      ranked = finish(splitGroups(s, (o, r) => Math.sqrt(o.area) > Math.sqrt(r.area) * (1 + tf) * (1 + 1e-9) + 1e-12));
+      break;
+    }
+    case 12: {
+      // v11: Helligkeitsklassen - Abstand ≤ Toleranz % des Helligkeitsbereichs
+      for (const o of info) if (!o.col) o.col = repColour(o.node);
+      key = o => o.col.l;
+      const s = info.slice().sort((a, b) => (a.col.l - b.col.l) || (ny(a) - ny(b)) || (a.idx - b.idx));
+      ranked = finish(splitGroups(s, (o, r) => o.col.l - r.col.l > tf + 1e-9));
+      break;
+    }
+    case 13: {
+      // v11: Farbtonklassen - Abstand ≤ Toleranz % des Farbkreises (100 % = 360°), über 0°/360° hinweg
+      for (const o of info) if (!o.col) o.col = repColour(o.node);
+      const s = info.slice().sort((a, b) => (a.col.h - b.col.h) || (a.col.l - b.col.l) || (a.idx - b.idx));
+      const gs = splitGroups(s, (o, r) => o.col.h - r.col.h > tf + 1e-9);
+      if (gs.length > 1) {
+        const last = gs[gs.length - 1], h0 = gs[0][0].col.h;
+        if (last.every(o => 1 - o.col.h + h0 <= tf + 1e-9)) {
+          for (const o of last) keyOv.set(o.idx, o.col.h - 1);
+          gs.pop(); gs[0] = last.concat(gs[0]);
+        }
+      }
+      key = o => keyOv.has(o.idx) ? keyOv.get(o.idx) : o.col.h;
+      ranked = finish(gs);
+      break;
+    }
     case 15:
       if (pathData) { key = o => o.proj.u; ranked = byKey(key, o => o.proj.d, 1e-6); break; }
-      key = nx; ranked = byKey(nx, ny, 0.5 * medW / GW); break;
+      key = nx; ranked = byKey(nx, ny, tf * medW / GW); break;
     case 16: key = o => Math.hypot(o.cx - o.near.x, o.cy - o.near.y);
-      ranked = byKey(key, ang01, 0.25 * (medW + medH)); break;
+      ranked = byKey(key, ang01, tf * medS); break;
     case 14: default: {
       const rnd = mulberry32((p.seed | 0) ^ 0x9E3779B9);
       ranked = info.slice();
       for (let i = ranked.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = ranked[i]; ranked[i] = ranked[j]; ranked[j] = t; }
     }
   }
-  if (p.order === 0 || p.order === 9 || p.order === 10 || p.order === 11 || p.order === 12 || p.order === 13 || p.order === 14 || p.order === 15 || p.order > 16) groups = null;
+  if (NO_GROUP_ORDERS.indexOf(p.order) >= 0 || p.order > 16) groups = null;
   if (!groups || !groups.length) groups = [ranked];
   return { ranked, key, groups };
 }
@@ -747,7 +852,7 @@ function seqPatternText(p) {
   return head + '   ' + vis.trim() + ' …';
 }
 
-// ---------------------------------------------------------------- Build command
+// ---------------------------------------------------------------- Befehl bauen
 function buildCommand(p) {
   const { ranked, subset, tMap, roundOf } = computeSequence(p);
   const perRound = p.seqMode === 1 && !!p.seqJitRound;
@@ -821,7 +926,7 @@ function buildCommand(p) {
 
     const sel = Selection.create(doc, o.node);
     if (!(noScale && Math.abs(theta) < 1e-9 && Math.abs(lrot) < 1e-9 && Math.abs(mx) < 1e-9 && Math.abs(my) < 1e-9)) {
-      // v10: whole transformation in JS matrices (as v9, just without engine objects)
+      // v10: gesamte Transformation in JS-Matrizen (wie v9, nur ohne Engine-Objekte)
       const P = pivotFor(o, p);
       let Lin = mScale(sx, sy);
       if ((p.objAxes || p.sizeMode === 1) && o.F && !noScale) {
@@ -843,7 +948,24 @@ function buildCommand(p) {
     if (p.stroke > 0 && !noScale) {
       const k = Math.sqrt(Math.abs(sx * sy));
       for (const lf of o.leaves) {
-        if (!lf.lsd || lf.text) continue;
+        if (lf.text) {
+          // v11d: Text - Kontur in den Glyphen-Attributen, gesetzt per Textformatierung
+          if (!lf.runs || !lf.runs.length) continue;
+          let nRuns = 0; try { for (const _r of lf.node.story.glyphAttRuns) nRuns++; } catch (e) {}
+          for (const ru of lf.runs) {
+            let autoT = 1; try { autoT = ru.lsd.isScale ? k : 1; } catch (e) {}
+            const fT = (p.stroke === 1 ? k : 1) / autoT;
+            if (Math.abs(fT - 1) <= 1e-6) continue;
+            try {
+              let ts;
+              if (nRuns <= 1) ts = Selection.create(doc, [lf.node]);
+              else { ts = Selection.create(doc, lf.node); ts.addSubSelectionForNode(lf.node, TextSelection.create([new StoryRangeCls(ru.begin, ru.end)])); }
+              bld.addCommand(DocumentCommand.createFormatText(ts, StoryDelta.createGlyphLineStyleDescriptor(ru.lsd.cloneScaled(fT)))); count++;
+            } catch (e) { console.log('Textkontur: ' + e); }
+          }
+          continue;
+        }
+        if (!lf.lsd) continue;
         let auto = 1; try { auto = lf.lsd.isScale ? k : 1; } catch (e) {}
         const want = p.stroke === 1 ? k : 1;
         const f = want / auto;
@@ -859,7 +981,7 @@ function buildCommand(p) {
       if (Math.abs(v - o.opacity) > 1e-6) { try { bld.addCommand(DocumentCommand.createSetOpacity(sel, v)); count++; } catch (e) {} }
     }
 
-    // HSL shift
+    // HSL-Verschiebung
     if (doColour) {
       const dH = lerp(p.hueS, p.hueE, t) + r[7] * p.jHue * jf;
       const dS = lerp(p.satS, p.satE, t) + r[8] * p.jSat * jf;
@@ -870,7 +992,7 @@ function buildCommand(p) {
           if (p.colFill && lf.brush) {
             const fd = shiftFD(lf.brush, dH, dS, dL);
             if (fd) {
-              // v9: text via formatText, vectors via SetBrushFill
+              // v9: Text ueber formatText, Vektoren ueber SetBrushFill
               if (lf.text) { try { bld.addCommand(DocumentCommand.createFormatText(lf.node.selfSelection, StoryDelta.createBrushFill(fd))); count++; } catch (e) {} }
               else { bld.addCommand(DocumentCommand.createSetBrushFill(ls, fd)); count++; }
             }
@@ -916,14 +1038,12 @@ function buildCommand(p) {
 }
 //@@CORE_END
 
-// ---------------------------------------------------------------- Preview
-// v10: normal case = native preview (executeCommand(cmd, true), discarded with clearPreviews,
-// does not touch the history). Fallback if the native preview rejects the command: real
-// execution as ONE compound and discarding with exactly ONE undo - independent of
-// doc.history.position, which stops counting with a full history.
+// ---------------------------------------------------------------- Vorschau
+// v10: Normalfall = native Vorschau (executeCommand(cmd, true), verwerfen mit clearPreviews,
+// berührt den Verlauf nicht). Ersatzweg, falls die native Vorschau den Befehl ablehnt: echte
+// Ausführung als EIN Compound und Verwerfen mit genau EINEM Rückgängig.
 let previewMode = 0;
 function undoIfAdvanced(pos0) {
-  // only after an error: if a history entry was created nonetheless, undo it immediately
   try { if (doc.history.position > pos0) doc.history.undo(); } catch (e) {}
 }
 function clearPreview() {
@@ -940,7 +1060,7 @@ function showPreview(p) {
     try { doc.clearPreviews(); } catch (e1) {}
     const pos0 = doc.history.position;
     try { doc.executeCommand(buildCommand(p)); previewMode = 2; }
-    catch (e2) { undoIfAdvanced(pos0); console.log('Preview error: ' + e2); previewMode = 0; }
+    catch (e2) { undoIfAdvanced(pos0); console.log('Vorschau-Fehler: ' + e2); previewMode = 0; }
   }
 }
 
@@ -973,7 +1093,7 @@ function showPage(i) {
   } catch (e) {
     pagedOK = false;
     try { for (const pg of PAGES) for (const g of pg) g.isVisible = true; } catch (e2) {}
-    console.log('Tabs not available: ' + e.message);
+    console.log('Register nicht verfügbar: ' + e.message);
   }
 }
 
@@ -994,6 +1114,11 @@ const cRev = gOrd.addCheckBox(TXT.reverse, DEF.reverse);
 const eStartA = uve(gOrd, TXT.startAngle, DEG, DEF.startAngle, -360, 360);
 const eWind = uve(gOrd, TXT.windings, NUM, DEF.windings, 0, 100, 1);
 const cDist = gOrd.addComboBox(TXT.distrib, TXT.distribs, DEF.distrib);
+// v11: Gruppenbildung
+const gGrp = pageGroup(0, cA, TXT.grpGroup);
+const eTol = uve(gGrp, TXT.tol, PCT, DEF.tol, 0, 1000, 1);
+const tTolHint = gGrp.addStaticText('', TXT.tolHints[0]);
+const tGrp0 = gGrp.addStaticText('', TXT.grpNote([]));
 const gStr = pageGroup(0, cB, TXT.grpStruct);
 const cFlat = gStr.addCheckBox(TXT.flatten, DEF.flatten);
 const cStack = gStr.addComboBox(TXT.stack, TXT.stacks, DEF.stack);
@@ -1009,10 +1134,9 @@ const tSeq = gSel.addStaticText('', TXT.seqNote(seqPatternText(DEF), 0));
 const gTeil = pageGroup(1, cA, TXT.grpSeqProg);
 const cSeqProg = gTeil.addComboBox(TXT.seqProg, TXT.seqProgs, DEF.seqProg);
 const cSeqJit = gTeil.addCheckBox(TXT.seqJitRound, DEF.seqJitRound);
-const gCnt = pageGroup(1, cB, TXT.grpCount);
+const gCnt = pageGroup(0, cB, TXT.grpCount);   // v11b: Zählung & Bereich auf Register 1 (unter Struktur)
 const cCountMode = gCnt.addComboBox(TXT.countMode, TXT.countModes, DEF.countMode);
 const cSeqGroup = gCnt.addCheckBox(TXT.seqPerGroup, DEF.seqPerGroup);
-const tGrp = gCnt.addStaticText('', TXT.grpNote([]));
 const eNthOff = uve(gCnt, TXT.nthOff, NUM, DEF.nthOff, 0, 10000, 0);
 const eFrom = uve(gCnt, TXT.from, NUM, DEF.from, 1, 100000, 0);
 const eTo = uve(gCnt, TXT.to, NUM, DEF.to, 0, 100000, 0);
@@ -1096,7 +1220,7 @@ rNav.selectedIndex = 0;
 showPage(0);
 
 const CTRL = {
-  order: [cOrder, 'i'], reverse: [cRev, 'b'], startAngle: [eStartA, 'v'], windings: [eWind, 'v'], distrib: [cDist, 'i'],
+  order: [cOrder, 'i'], reverse: [cRev, 'b'], startAngle: [eStartA, 'v'], windings: [eWind, 'v'], distrib: [cDist, 'i'], tol: [eTol, 'v'],
   seqMode: [cSeqMode, 'i'], nth: [eNth, 'v'], seqRun: [eSeqRun, 'v'], seqRunInc: [eSeqRunInc, 'v'], seqSkip: [eSeqSkip, 'v'], seqSkipInc: [eSeqSkipInc, 'v'], seqProg: [cSeqProg, 'i'], seqJitRound: [cSeqJit, 'b'], countMode: [cCountMode, 'i'], seqPerGroup: [cSeqGroup, 'b'],
   nthOff: [eNthOff, 'v'], from: [eFrom, 'v'], to: [eTo, 'v'],
   flatten: [cFlat, 'b'], stack: [cStack, 'i'],
@@ -1141,6 +1265,27 @@ function applyParams(v) {
   } finally { isUpdating = false; }
 }
 
+// v11: Gruppentoleranz je Reihenfolge merken (ein Eingabefeld, Wert wechselt mit der Reihenfolge)
+const tolMap = {};
+function resetTolMap() { for (let i = 0; i < TXT.orders.length; i++) tolMap[i] = tolDefault(i); }
+resetTolMap();
+let lastOrder = -1;
+function syncTol() {
+  const o = cOrder.selectedIndex;
+  if (o !== lastOrder) {
+    isUpdating = true;
+    try { eTol.value = (tolMap[o] !== undefined) ? tolMap[o] : tolDefault(o); } catch (e) {}
+    isUpdating = false;
+    lastOrder = o;
+    try { eTol.isEnabled = NO_GROUP_ORDERS.indexOf(o) < 0; } catch (e) {}
+    try { tTolHint.text = TXT.tolHints[o] || ''; } catch (e) {}
+  } else {
+    const v = Number(eTol.value);
+    if (isFinite(v)) tolMap[o] = v;
+  }
+}
+syncTol();
+
 let lastFlatten = DEF.flatten;
 function refreshStructure(p) {
   if (p.flatten !== lastFlatten) {
@@ -1154,10 +1299,12 @@ function updateSeqNote(p) {
   try {
     const r = computeSequence(Object.assign({}, p, { seqMode: 1 }));
     tSeq.text = TXT.seqNote(seqPatternText(p), r.rounds);
-    tGrp.text = TXT.grpNote(r.groupSizes);
+    const g = TXT.grpNote(NO_GROUP_ORDERS.indexOf(p.order) >= 0 ? [] : r.groupSizes);
+    tGrp0.text = g;
   } catch (e) {}
 }
 function runPreview() {
+  syncTol();
   const p = readParams();
   refreshStructure(p);
   updateSeqNote(p);
@@ -1166,6 +1313,7 @@ function runPreview() {
 }
 function onChange() {
   if (isUpdating) return;
+  syncTol();
   const p = readParams();
   refreshStructure(p);
   updateSeqNote(p);
@@ -1192,7 +1340,7 @@ function getPresetDir() {
   return dir;
 }
 function writeText(path, text) {
-  const f = File.create(path, 'wb');   // v9: File.create() only
+  const f = File.create(path, 'wb');   // v9: nur noch File.create()
   f.writeStringAsUtf8(text); f.close();
 }
 bPSave.setOnClickHandler(() => {
@@ -1203,7 +1351,8 @@ bPSave.setOnClickHandler(() => {
     let base = nameIn.trim().replace(/[\\/:*?"<>|]/g, '_');
     if (base.toUpperCase().startsWith(PRESET_PREFIX)) base = base.substring(PRESET_PREFIX.length);
     const path = dir + '/' + PRESET_PREFIX + base + '.json';
-    const data = readParams(); data.script = TXT.title; data.version = 10;
+    syncTol();
+    const data = readParams(); data.tolMap = Object.assign({}, tolMap); data.script = TXT.title; data.version = 11;
     writeText(path, JSON.stringify(data, null, 2));
     app.alert(TXT.pSaved + path, TXT.title);
   } catch (e) { app.alert(TXT.pErrS + e.message, TXT.title); }
@@ -1217,6 +1366,11 @@ bPLoad.setOnClickHandler(() => {
     if (v.version === 1 && typeof v.order === 'number') v.order = [0, 1, 3, 4, 5, 6, 7, 8, 14][v.order]; if (v.order === undefined) v.order = 0;
     if (v.version === 6 && v.countMode === undefined) v.countMode = v.countEnd ? 2 : 1;
     applyParams(v);
+    // v11: Toleranzen je Reihenfolge (ältere Presets: Standardwerte)
+    resetTolMap();
+    if (v.tolMap) for (const k in v.tolMap) { const x = Number(v.tolMap[k]); if (isFinite(x)) tolMap[k] = x; }
+    else if (typeof v.tol === 'number' && isFinite(v.tol)) tolMap[v.order | 0] = v.tol;
+    lastOrder = -1; syncTol();
     const p = readParams(); refreshStructure(p); updateSeqNote(p);
     if (cLive.value) showPreview(p);
   } catch (e) { app.alert(TXT.pErrL + e.message, TXT.title); }
@@ -1237,6 +1391,7 @@ if (DEF.live) { try { showPreview(readParams()); } catch (e) { console.log(e); }
 
 const result = dlg.runModal();
 const ok = result && result.value === DialogResult.Ok.value;
+syncTol();
 const finalParams = readParams();
 clearPreview();
 if (ok) {

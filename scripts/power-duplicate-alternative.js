@@ -1,11 +1,15 @@
 'use strict';
-// Power Duplicate Alternative EN v11
+// Power Duplicate Alternative EN v12
+// v12 – the "Stroke width" option now also works for artistic/frame text (also inside groups), as
+//   in Power Duplicate v63: the text stroke lives in the glyph attributes (per character range) and
+//   is set via text formatting (in the same compound). Text strokes usually have "Scale with
+//   object" off – then the visible stroke stays constant anyway, "Scale stroke" multiplies it.
 // v11 – FIX stroke width with "Scale with object" (as Power Duplicate v62c): the command sets
 //   the VISIBLE width; target width = original's effective width (× factor for "scale stroke").
 //   "Keep constant" now stays constant for such objects too.
 // v10 – new option "Stroke width" (tab 4 Scaling, first column at the bottom), as in Power Duplicate v62b:
-//   Scale stroke / Keep constant / Use object setting. Groups down to the individual objects;
-//   text stays unchanged. More space between the dialog columns (paddingFactor 3).
+//   Scale stroke / Keep constant / Use object setting. Groups down to the individual objects.
+//   More space between the dialog columns (paddingFactor 3).
 // v9 – preview undo without counting (position difference + safety net).
 // v8 – FIX grid: no original copy _0 in grid mode.
 // v7 – robust preview undo.
@@ -24,7 +28,7 @@ const { DocumentCommand,
         AddChildNodesCommandBuilder,
         CompoundCommandBuilder,
         NodeMoveType, NodeChildType } = require('/commands');
-const { Selection }                  = require('/selections');
+const { Selection, TextSelection }   = require('/selections');
 const { ContainerNodeDefinition,
         ShapeNodeDefinition }        = require('/nodes');
 const { ShapeEllipse }               = require('/shapes');
@@ -34,6 +38,7 @@ const { FillDescriptor }             = require('/fills');
 const { LineStyleMask }              = require('/linestyle');
 const { File, FileSystemApi }        = require('/fs');
 const { StoryDelta }                 = require('/storydelta');
+const storyMod                       = require('/story');
 const { app }                        = require('/application');
 
 const doc = Document.current;
@@ -426,7 +431,7 @@ function collectStrokeWeight(dupNode,origNode,mode,s,cb){
         for(let i=0;i<len;i++)n+=collectStrokeWeight(dc[i],oc[i],mode,s,cb);
         return n;
     }
-    if(isTextNode(dupNode)) return 0;
+    if(isTextNode(dupNode)) return collectTextStrokeWeight(dupNode,origNode,mode,s,cb);   // v12
     let li=null;try{li=origNode.lineStyleInterface;}catch(e){}
     if(!li) return 0;
     try{ if(!li.isLineStyleVisible) return 0; }catch(e){}
@@ -439,6 +444,34 @@ function collectStrokeWeight(dupNode,origNode,mode,s,cb){
     let e0=w0;try{const ew=lsd.effectiveWeight(li.domainTransform,li.scalarDomainTransform);if(ew>0)e0=ew;}catch(e){}
     const f=((mode===0)?e0*s:e0)/w0;
     try{cb.addCommand(DocumentCommand.createSetLineStyleDescriptor(Selection.create(doc,[dupNode]),lsd.cloneScaled(f),{lineStyleMask:LineStyleMask.Weight}));n++;}catch(e){}
+    return n;
+}
+// v12: text – the stroke lives in the glyph attributes (per character range); node.lineStyleInterface
+// reports weight 0 for text. The formatting command sets the VISIBLE width (w0 × f).
+// Visible starting width: with "Scale with object" w0 × the original's scale, otherwise w0
+// (effectiveWeight is not reliable for text). Verified live (Object Fill v39).
+const StoryRangeCls = storyMod.StoryRange || (storyMod.Story && storyMod.Story.Range);
+function collectTextStrokeWeight(dupNode,origNode,mode,s,cb){
+    const runs=[]; try{ for(const r of origNode.story.glyphAttRuns) runs.push(r); }catch(e){ return 0; }
+    let lsO=1; try{ lsO=lineScaleOf(spreadMat(origNode)); }catch(e){}
+    let n=0;
+    for(const r of runs){
+        let ga=null,lsd=null; try{ ga=r.glyphAtts; lsd=ga.lineStyleDescriptor; }catch(e){}
+        if(!lsd) continue;
+        let w0=0; try{ w0=lsd.lineStyle.weight; }catch(e){}
+        if(!(w0>0)) continue;
+        try{ const pf=ga.penFill.fill; if((pf[Symbol.toStringTag]||pf.constructor.name)==='NoFill') continue; }catch(e){}
+        let sc=false; try{ sc=!!lsd.isScale; }catch(e){}
+        const e0=sc?w0*lsO:w0;
+        const f=((mode===0)?e0*s:e0)/w0;
+        if(!(f>0)||Math.abs(f-1)<1e-4) continue;
+        try{
+            let sel;
+            if(runs.length===1) sel=Selection.create(doc,[dupNode]);
+            else { sel=Selection.create(doc,dupNode); sel.addSubSelectionForNode(dupNode,TextSelection.create([new StoryRangeCls(r.begin,r.end)])); }
+            cb.addCommand(DocumentCommand.createFormatText(sel,StoryDelta.createGlyphLineStyleDescriptor(lsd.cloneScaled(f)))); n++;
+        }catch(e){ console.log('Text stroke: '+e); }
+    }
     return n;
 }
 // v9: record every node created by a run (for the undo safety net)
@@ -573,7 +606,7 @@ function performDuplicate(params,isPreview,autoCombinedBB){
             const st=plan[k],dup=nn[k+base];const dupSel=Selection.create(doc,[dup]);
             try{cb2.addCommand(DocumentCommand.createSetDescription(dupSel,baseName+'_'+st.stepNum));n2++;}catch(e){}
             if((st.sH!==0||st.sS!==0||st.sL!==0)&&(params.changeFill||params.changeStroke)) n2+=collectHSL(dup,parent,st.sH,st.sS,st.sL,params.changeFill,params.changeStroke,cb2,textJobs);
-            if(strokeMode===0||strokeMode===1) n2+=collectStrokeWeight(dup,parent,strokeMode,lineScaleOf(st.T),cb2);   // v10
+            if(strokeMode===0||strokeMode===1) n2+=collectStrokeWeight(dup,parent,strokeMode,lineScaleOf(st.T),cb2);   // v10 (v12: text too)
             if(st.sO!==0){try{cb2.addCommand(DocumentCommand.createSetOpacity(dupSel,clamp(origOpac+st.sO/100,0,1)));n2++;}catch(e){}}
             cb2.addCommand(DocumentCommand.createMoveNodes(dupSel,pgGrp,NodeMoveType.Inside,NodeChildType.Main));n2++;
         }

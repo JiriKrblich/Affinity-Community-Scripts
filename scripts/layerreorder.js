@@ -1,24 +1,36 @@
 // ════════════════════════════════════════════════════════════════
-// Arrange Layers  v11
-// 13 modes + option "swap object positions"
+// Arrange Layers  v12b
+// 13 modes + option "swap object positions" + clustering
 //
 // New in v9:
-//  - Single dialog (one runModal): "Preview" keeps the dialog open,
-//    OK = Apply, Cancel/X/ESC = reset everything.
-//  - OK recalculates if settings changed since the last preview. With unchanged
+//  - One dialog (single runModal): "Preview" keeps the dialog open,
+//    OK = apply, Cancel/X/ESC = reset everything.
+//  - OK recomputes if settings changed since the last preview; with unchanged
 //    settings the preview is kept (important for mode 3, true random).
 //
 // New in v10:
-//  - A complete pass is ONE command (CompoundCommand) instead of one step per move.
+//  - A complete run is ONE command (CompoundCommand) instead of one step per move.
 //
 // New in v11:
-//  - Native preview: doc.executeCommand(cmd,true) - the preview no longer creates
-//    history entries and replaces the previous one; Cancel = doc.clearPreviews().
-//  - No history position any more (v10 jumped back via doc.history.position, which no
-//    longer counts reliably with a full history). Apply = exactly ONE entry.
-//  - The plan (orders + centres) is calculated once from the start state; OK with
-//    unchanged settings applies exactly the shown preview.
-//  - Errors while calculating leave the document unchanged (nothing was executed).
+//  - Native preview: doc.executeCommand(cmd,true) - no history entries, each preview
+//    replaces the previous one; Cancel = doc.clearPreviews().
+//  - No history position any more. Apply = exactly ONE entry.
+//  - The plan (orders + centres) is computed once from the initial state;
+//    OK with unchanged settings applies exactly the preview shown.
+//  - Errors during computation leave the document unchanged.
+//
+// New in v12:
+//  - Clustering before reordering (action "Layer order in stack" only):
+//    every n consecutive objects form a cluster that is rearranged like ONE object.
+//    The inner order of a cluster is kept. No groups are created (virtual clusters).
+//  - Position modes (8-12) use the centre of a cluster's combined bounds.
+//  - A _PD object is never put into a cluster; it ends the current cluster and
+//    stays an element of its own.
+//  - Default: no clustering (behaviour identical to v11).
+//
+// New in v12b:
+//  - Counting direction selectable: from bottom (remainder cluster on top)
+//    or from top (remainder cluster at bottom). Inner cluster order is kept.
 // ════════════════════════════════════════════════════════════════
 
 const { app }             = require('/application');
@@ -50,14 +62,49 @@ function isPdName(node) {
     const name = (node.userDescription || node.defaultDescription || '').trim();
     return name === '_PD' || name === '_pd';
 }
-function findBasePoint(grp, children) {
-    for (const ch of children) {
-        if (isPdName(ch)) return { pivot: getSpreadCenter(ch), pdNode: ch };
+
+// v12: element = one object or a cluster of consecutive objects
+// { nodes: [Node...] (bottom → top), c: {x,y} centre, isPd: bool }
+function makeItem(nodes) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const n of nodes) {
+        const bb = n.getSpreadBaseBox(false);
+        if (!bb) continue;
+        x0 = Math.min(x0, bb.x); y0 = Math.min(y0, bb.y);
+        x1 = Math.max(x1, bb.x + bb.width); y1 = Math.max(y1, bb.y + bb.height);
     }
-    const bb = grp.getSpreadBaseBox(false);
-    if (bb) return { pivot: { x: bb.x + bb.width * 0.5, y: bb.y + bb.height * 0.5 }, pdNode: null };
-    return { pivot: { x: 0, y: 0 }, pdNode: null };
+    const c = isFinite(x0) ? { x: (x0 + x1) * 0.5, y: (y0 + y1) * 0.5 } : { x: 0, y: 0 };
+    return { nodes, c, isPd: nodes.length === 1 && isPdName(nodes[0]) };
 }
+// v12b: fromTop = count from top (remainder cluster then at bottom)
+function buildItems(arr, clusterSize, fromTop) {
+    const n = Math.max(1, clusterSize);
+    if (n <= 1) return arr.map(node => makeItem([node]));
+    if (fromTop) {
+        // count from top, then restore elements and cluster contents to bottom → top
+        const rev = buildItems(arr.slice().reverse(), n, false);
+        return rev.reverse().map(it => makeItem(it.nodes.slice().reverse()));
+    }
+    const items = [];
+    let cur = [];
+    for (const node of arr) {
+        if (isPdName(node)) {
+            if (cur.length) { items.push(makeItem(cur)); cur = []; }
+            items.push(makeItem([node]));
+            continue;
+        }
+        cur.push(node);
+        if (cur.length === n) { items.push(makeItem(cur)); cur = []; }
+    }
+    if (cur.length) items.push(makeItem(cur));
+    return items;
+}
+function flattenItems(items) {
+    const res = [];
+    for (const it of items) res.push(...it.nodes);
+    return res;
+}
+
 function seededRandom(seed) {
     let s = seed >>> 0;
     return function () {
@@ -88,19 +135,26 @@ function stepNOrder(arr, step) {
     }
     return res;
 }
-function sortByDistance(grp, arr, nearFirst) {
-    const { pivot, pdNode } = findBasePoint(grp, arr);
-    const toSort = pdNode ? arr.filter(n => !n.isSameNode(pdNode)) : arr.slice();
-    const tagged = toSort.map(node => {
-        const c = getSpreadCenter(node);
-        const dx = c.x - pivot.x, dy = c.y - pivot.y;
-        return { node, dist: Math.sqrt(dx * dx + dy * dy) };
+function sortByDistance(grp, items, nearFirst) {
+    let pdItem = null;
+    for (const it of items) if (it.isPd) { pdItem = it; break; }
+    let pivot;
+    if (pdItem) pivot = pdItem.c;
+    else {
+        const bb = grp.getSpreadBaseBox(false);
+        pivot = bb ? { x: bb.x + bb.width * 0.5, y: bb.y + bb.height * 0.5 } : { x: 0, y: 0 };
+    }
+    const toSort = pdItem ? items.filter(it => it !== pdItem) : items.slice();
+    const tagged = toSort.map(it => {
+        const dx = it.c.x - pivot.x, dy = it.c.y - pivot.y;
+        return { it, dist: Math.sqrt(dx * dx + dy * dy) };
     });
     tagged.sort((a, b) => nearFirst ? a.dist - b.dist : b.dist - a.dist);
-    const res = tagged.map(t => t.node);
-    if (pdNode) res.push(pdNode);
+    const res = tagged.map(t => t.it);
+    if (pdItem) res.push(pdItem);
     return res;
 }
+// v12: works on elements (objects or clusters)
 function computeOrder(arr, mode, p, grp) {
     const n = arr.length;
     if (n < 2) return arr.slice();
@@ -150,31 +204,30 @@ function computeOrder(arr, mode, p, grp) {
         case 6: return bitReversalOrder(n).map(i => arr[i]);
         case 7: return stepNOrder(arr, Math.max(2, p.step));
         case 8: {
-            const tagged = arr.map(node => ({ node, cx: getSpreadCenter(node).x }));
-            tagged.sort((a, b) => p.xLeftToRight ? a.cx - b.cx : b.cx - a.cx);
-            return tagged.map(t => t.node);
+            const res = arr.slice();
+            res.sort((a, b) => p.xLeftToRight ? a.c.x - b.c.x : b.c.x - a.c.x);
+            return res;
         }
         case 9: {
-            const tagged = arr.map(node => ({ node, cy: getSpreadCenter(node).y }));
-            tagged.sort((a, b) => p.yTopToBottom ? a.cy - b.cy : b.cy - a.cy);
-            return tagged.map(t => t.node);
+            const res = arr.slice();
+            res.sort((a, b) => p.yTopToBottom ? a.c.y - b.c.y : b.c.y - a.c.y);
+            return res;
         }
         case 10: {
             const tol = p.rowTolerance;
-            const tagged = arr.map(node => { const c = getSpreadCenter(node); return { node, cx: c.x, cy: c.y }; });
-            const byY = tagged.slice().sort((a, b) => a.cy - b.cy);
+            const byY = arr.slice().sort((a, b) => a.c.y - b.c.y);
             const rows = [];
             for (const item of byY) {
                 let placed = false;
                 for (const row of rows) {
-                    if (Math.abs(item.cy - row.refY) <= tol) { row.items.push(item); placed = true; break; }
+                    if (Math.abs(item.c.y - row.refY) <= tol) { row.items.push(item); placed = true; break; }
                 }
-                if (!placed) rows.push({ refY: item.cy, items: [item] });
+                if (!placed) rows.push({ refY: item.c.y, items: [item] });
             }
             rows.sort((a, b) => p.yTopToBottom ? a.refY - b.refY : b.refY - a.refY);
-            for (const row of rows) row.items.sort((a, b) => p.xLeftToRight ? a.cx - b.cx : b.cx - a.cx);
+            for (const row of rows) row.items.sort((a, b) => p.xLeftToRight ? a.c.x - b.c.x : b.c.x - a.c.x);
             const res = [];
-            for (const row of rows) res.push(...row.items.map(t => t.node));
+            for (const row of rows) res.push(...row.items);
             return res;
         }
         case 11: return sortByDistance(grp, arr, true);
@@ -196,21 +249,20 @@ function reorderGroup(add, grp, newOrder) {
             newOrder[i].selfSelection, newOrder[i - 1], NodeMoveType.After, NodeChildType.Main));
     }
 }
-// v11: calculate the plan from the start state (orders + centres), no commands.
-// Read slots and centres BEFORE any change (reordering does not move anything).
-function buildPlan(groups, mode, params, doPos) {
+// Compute plan from the initial state (orders + centres), no commands.
+function buildPlan(groups, mode, params, doPos, clusterSize, clusterFromTop) {
     const plan = [];
     for (const grp of groups) {
         const arr = getChildren(grp);
-        const newOrder = computeOrder(arr, mode, params, grp);
+        const items = buildItems(arr, clusterSize, clusterFromTop);
+        const newOrder = flattenItems(computeOrder(items, mode, params, grp));
         const slots = doPos ? arr.map(n => getSpreadCenter(n)) : null;
         const centres = doPos ? newOrder.map(n => getSpreadCenter(n)) : null;
         plan.push({ grp, newOrder, slots, centres });
     }
     return plan;
 }
-// v11: plan -> ONE compound command for all groups (null if there is nothing to do;
-// an empty compound throws INVALID_OP)
+// Plan -> ONE compound command for all groups (null if nothing to do)
 function makeCommand(plan, doStack, doPos) {
     const builder = CompoundCommandBuilder.create();
     let count = 0;
@@ -240,17 +292,15 @@ function getSelectedGroups() {
 function main() {
     if (!doc) { app.alert('No document open.', 'Arrange Layers'); return; }
 
-    // Snapshot the selection once, never read it again
     const groups = getSelectedGroups();
     if (groups.length === 0) {
         app.alert('Please select at least one group.', 'Arrange Layers');
         return;
     }
 
-    // v11: plan and settings of the last shown preview
     let previewKey = null, previewPlan = null;
 
-    const dlg = Dialog.create('Arrange Layers v11');
+    const dlg = Dialog.create('Arrange Layers v12b');
     dlg.initialWidth = 460;
     dlg.setIsResizable(true);
     const col = dlg.addColumn();
@@ -271,29 +321,38 @@ function main() {
         ' 8  By X position (left/right)',
         ' 9  By Y position (top/bottom)',
         '10  Row by row (reading order)',
-        '11  Explosion (inside → out)',
-        '12  Implosion (outside → in)'
+        '11  Explosion (inside → outside)',
+        '12  Implosion (outside → inside)'
     ], 0);
 
     const grpOpt = col.addGroup('Action');
-    const actionCombo = grpOpt.addComboBox('What should change?', [
+    const actionCombo = grpOpt.addComboBox('What should be changed?', [
         'Layer order in stack',
-        'Object positions on spread',
+        'Object positions in spread',
         'Both (stack + positions)'
     ], 0);
 
-    const grpParam = col.addGroup('Parameter');
+    // v12: clustering
+    const grpCluster = col.addGroup('Clustering');
+    const clusterCombo = grpCluster.addComboBox('Clustering',
+        ['None', 'Combine consecutive objects'], 0);
+    const clusterEditor = grpCluster.addUnitValueEditor('Objects per cluster', 'none', 'none', null, 2, 9999);
+    clusterEditor.value = 2;
+    const clusterDirCombo = grpCluster.addComboBox('Counting direction',
+        ['From bottom (remainder on top)', 'From top (remainder at bottom)'], 0);
+
+    const grpParam = col.addGroup('Parameters');
     const pairCombo = grpParam.addComboBox('Pair offset', ['1↔2, 3↔4 …', '2↔3, 4↔5 …'], 0);
     const ringEditor = grpParam.addUnitValueEditor('Ring shift – offset', 'none', 'none', null, 1, 9999);
     ringEditor.value = 1;
     const interleaveCombo = grpParam.addComboBox('Interleave – start',
-        ['Bottom first  1, n/2+1, 2, n/2+2 …', 'Top first   n/2+1, 1, n/2+2, 2 …'], 0);
+        ['Bottom first  1, n/2+1, 2, n/2+2 …', 'Top first     n/2+1, 1, n/2+2, 2 …'], 0);
     const seedEditor = grpParam.addUnitValueEditor('Seeded random – seed', 'none', 'none', null, 0, 999999);
     seedEditor.value = 42;
     const stepEditor = grpParam.addUnitValueEditor('Step-N – step size', 'none', 'none', null, 2, 9999);
     stepEditor.value = 3;
-    const xDirCombo = grpParam.addComboBox('X direction', ['Left → Right', 'Right → Left'], 0);
-    const yDirCombo = grpParam.addComboBox('Y direction', ['Top → Bottom', 'Bottom → Top'], 0);
+    const xDirCombo = grpParam.addComboBox('X direction', ['Left → right', 'Right → left'], 0);
+    const yDirCombo = grpParam.addComboBox('Y direction', ['Top → bottom', 'Bottom → top'], 0);
     const tolEditor = grpParam.addUnitValueEditor('Row tolerance (points)', 'none', 'none', null, 1, 9999);
     tolEditor.value = 20;
 
@@ -301,15 +360,15 @@ function main() {
     const statusText = grpStatus.addStaticText('', '');
     const grpBtn = col.addGroup('');
     const btnPreview = grpBtn.addButton('Preview');
-    grpBtn.addStaticText('', 'OK = Apply, Cancel = reset everything.');
+    grpBtn.addStaticText('', 'OK = apply, Cancel = reset everything.');
 
     const modeHelp = [
         'Reverses the order of all objects.',
         'Swaps adjacent objects in pairs.',
         'Cyclic rotation. Offset 2, n=7 → 3,4,5,6,7,1,2',
-        'Random order (not reproducible). OK keeps the shown preview.',
+        'Random order (not reproducible). OK applies the preview shown.',
         'Interleaves lower and upper half. n=8 → 1,5,2,6,3,7,4,8',
-        'Reproducible random – same seed, same order.',
+        'Reproducible random – same seed, same sequence.',
         'Butterfly pattern (FFT). n=8 → 1,5,3,7,2,6,4,8',
         'Josephus selection. Step 3, n=9 → 3,6,9,4,8,5,2,7,1',
         'Sorted by X centre.',
@@ -319,12 +378,17 @@ function main() {
         'Implosion: farthest from centre → bottom, nearest → top.\n_PD object as base point (if present).'
     ];
 
+    function clusterActive() {
+        return clusterCombo.selectedIndex === 1 && actionCombo.selectedIndex === 0;
+    }
     function readSettings() {
         const actionIdx = actionCombo.selectedIndex;
         return {
             mode: modeCombo.selectedIndex,
             doStack: actionIdx !== 1,
             doPos: actionIdx >= 1,
+            clusterSize: clusterActive() ? Math.max(2, Math.round(clusterEditor.value)) : 1,
+            clusterFromTop: clusterActive() && clusterDirCombo.selectedIndex === 1,
             params: {
                 pairOffset        : pairCombo.selectedIndex,
                 ringShift         : Math.max(1, Math.round(ringEditor.value)),
@@ -339,7 +403,15 @@ function main() {
     }
     function settingsKey(s) { return JSON.stringify(s); }
 
+    function setEnabled(ctrl, on) { try { ctrl.isEnabled = on; } catch (e) {} }
+
     function refreshStatus() {
+        const actionIdx = actionCombo.selectedIndex;
+        // v12: clustering only with layer order
+        setEnabled(clusterCombo, actionIdx === 0);
+        setEnabled(clusterEditor, clusterActive());
+        setEnabled(clusterDirCombo, clusterActive());
+
         const idx = modeCombo.selectedIndex;
         let txt = modeHelp[idx] || '';
         if (idx >= 11) {
@@ -351,13 +423,35 @@ function main() {
             txt += pdFound ? '\n→ _PD found – used as base point.'
                            : '\n→ No _PD – group centre used as base point.';
         }
-        const actionIdx = actionCombo.selectedIndex;
-        if (actionIdx === 1) txt += '\n→ Positions only, stack order unchanged.';
-        else if (actionIdx === 2) txt += '\n→ Stack AND positions will change.';
+        if (actionIdx === 1) txt += '\n→ Positions swapped only, stack order unchanged.';
+        else if (actionIdx === 2) txt += '\n→ Stack AND positions are changed.';
+
+        if (clusterCombo.selectedIndex === 1) {
+            if (actionIdx !== 0) {
+                txt += '\n→ Clustering only with "Layer order in stack" – ignored.';
+            } else {
+                const n = Math.max(2, Math.round(clusterEditor.value));
+                const fromTop = clusterDirCombo.selectedIndex === 1;
+                let objs = 0, cl = 0, rest = 0;
+                for (const grp of groups) {
+                    const arr = getChildren(grp);
+                    objs += arr.length;
+                    const its = buildItems(arr, n, fromTop);
+                    cl += its.length;
+                    for (const it of its) if (!it.isPd && it.nodes.length < n) rest++;
+                }
+                txt += '\n→ Clusters of ' + n + ': ' + objs + ' objects → ' + cl + ' elements'
+                     + (groups.length > 1 ? ' (all groups)' : '') + '.'
+                     + (rest ? '\n→ ' + rest + ' remainder cluster(s) ' + (fromTop ? 'at bottom' : 'on top') + '.' : '');
+            }
+        }
         statusText.setText(txt);
     }
     modeCombo.setOnValueChangedHandler(refreshStatus);
     actionCombo.setOnValueChangedHandler(refreshStatus);
+    clusterCombo.setOnValueChangedHandler(refreshStatus);
+    clusterEditor.setOnValueChangedHandler(refreshStatus);
+    clusterDirCombo.setOnValueChangedHandler(refreshStatus);
     refreshStatus();
 
     btnPreview.setOnClickHandler(function () {
@@ -365,11 +459,11 @@ function main() {
         doc.clearPreviews();
         previewKey = null; previewPlan = null;
         try {
-            const plan = buildPlan(groups, s.mode, s.params, s.doPos);
+            const plan = buildPlan(groups, s.mode, s.params, s.doPos, s.clusterSize, s.clusterFromTop);
             const cmd = makeCommand(plan, s.doStack, s.doPos);
             if (cmd) doc.executeCommand(cmd, true);
             previewPlan = plan; previewKey = settingsKey(s);
-            statusText.setText('Preview active. OK = Apply, Cancel = reset.');
+            statusText.setText('Preview active. OK = apply, Cancel = reset.');
         } catch (e) {
             doc.clearPreviews();
             app.alert('Error: ' + e.message + '\nPreview discarded, the document is unchanged.', 'Arrange Layers');
@@ -378,15 +472,15 @@ function main() {
 
     const result = dlg.runModal();
     if (!result || result.value !== DialogResult.Ok.value) {
-        // v11: discard the preview - nothing was executed
         doc.clearPreviews();
         return;
     }
-    // v11: apply an unchanged preview exactly, otherwise recalculate; ONE entry
     const s = readSettings();
     doc.clearPreviews();
     try {
-        const plan = (previewPlan && previewKey === settingsKey(s)) ? previewPlan : buildPlan(groups, s.mode, s.params, s.doPos);
+        const plan = (previewPlan && previewKey === settingsKey(s))
+            ? previewPlan
+            : buildPlan(groups, s.mode, s.params, s.doPos, s.clusterSize, s.clusterFromTop);
         const cmd = makeCommand(plan, s.doStack, s.doPos);
         if (cmd) doc.executeCommand(cmd);
     } catch (e) {

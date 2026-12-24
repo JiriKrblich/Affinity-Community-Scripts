@@ -1,13 +1,18 @@
 'use strict';
 // ============================================================
-// Object Fill v38
+// Object Fill v39
+// v39: The "Stroke width" option now also works for text fill objects (artistic/frame text,
+//  also inside groups). The text stroke lives in the glyph attributes (per character range)
+//  and is set via text formatting. Text strokes usually have "Scale with object" off – then
+//  the visible stroke stays constant when scaling anyway, and "Scale stroke" multiplies the
+//  glyph stroke by the copy's scale factor.
 // v38: New option "Stroke width" (tab 4 Jitter, group "Jitter — size") as in Power Duplicate:
 //  • Scale stroke – visible stroke width grows/shrinks with the copy's scaling
 //  • Keep constant – visible stroke width stays as on the original
 //  • Use object setting (default) – Affinity's "Scale with object" setting decides
 //  Starting point is the original's effective (visible) width. Factor per copy = geometric
 //  mean of the total transform (size jitter, size by brightness, radius/distance scaling).
-//  Groups down to single objects; text stays unchanged.
+//  Groups down to single objects.
 // v37: robust preview undo:
 //  • With a full undo history (2048 entries) doc.history.position no longer
 //    advances – resetting via the position then had no effect and old previews
@@ -26,7 +31,7 @@ const { DocumentCommand,
         AddChildNodesCommandBuilder,
         CompoundCommandBuilder,
         NodeMoveType, NodeChildType } = require('/commands');
-const { Selection }                  = require('/selections');
+const { Selection, TextSelection }   = require('/selections');
 const { ContainerNodeDefinition }    = require('/nodes');
 const { Transform, Point,
         WindingOrder }               = require('/geometry');
@@ -36,6 +41,8 @@ const { NodeRenderingEngine,
 const { FillDescriptor, SolidFill }  = require('/fills');
 const { Gradient, Colour }           = require('/colours');
 const { LineStyleMask }              = require('/linestyle');
+const { StoryDelta }                 = require('/storydelta');
+const storyMod                       = require('/story');
 const { app }                        = require('/application');
 const { File, FileSystemApi }        = require('/fs');
 
@@ -86,7 +93,7 @@ function collectStrokeWeight(dupNode,origNode,mode,s,out){
         for(let i=0;i<len;i++)n+=collectStrokeWeight(dc[i],oc[i],mode,s,out);
         return n;
     }
-    if(isTextNode(dupNode)) return 0;
+    if(isTextNode(dupNode)) return collectTextStrokeWeight(dupNode,origNode,mode,s,out);
     let li=null;try{li=origNode.lineStyleInterface;}catch(e){}
     if(!li) return 0;
     try{ if(!li.isLineStyleVisible) return 0; }catch(e){}
@@ -97,6 +104,34 @@ function collectStrokeWeight(dupNode,origNode,mode,s,out){
     let e0=w0;try{const ew=lsd.effectiveWeight(li.domainTransform,li.scalarDomainTransform);if(ew>0)e0=ew;}catch(e){}
     const f=((mode===0)?e0*s:e0)/w0;
     try{out.push(DocumentCommand.createSetLineStyleDescriptor(Selection.create(doc,[dupNode]),lsd.cloneScaled(f),{lineStyleMask:LineStyleMask.Weight}));n++;}catch(e){}
+    return n;
+}
+// v39: text – the stroke lives in the glyph attributes (per character range); node.lineStyleInterface
+// reports weight 0 for text. The formatting command sets the VISIBLE width (w0 × f).
+// Visible starting width: with "Scale with object" w0 × the original's scale, otherwise w0
+// (effectiveWeight is not reliable for text).
+const StoryRangeCls = storyMod.StoryRange || (storyMod.Story && storyMod.Story.Range);
+function collectTextStrokeWeight(dupNode,origNode,mode,s,out){
+    const runs=[]; try{ for(const r of origNode.story.glyphAttRuns) runs.push(r); }catch(e){ return 0; }
+    const lsO=lineScaleOfTF(spreadMatrix(origNode));
+    let n=0;
+    for(const r of runs){
+        let ga=null,lsd=null; try{ ga=r.glyphAtts; lsd=ga.lineStyleDescriptor; }catch(e){}
+        if(!lsd) continue;
+        let w0=0; try{ w0=lsd.lineStyle.weight; }catch(e){}
+        if(!(w0>0)) continue;
+        try{ const pf=ga.penFill.fill; if((pf[Symbol.toStringTag]||pf.constructor.name)==='NoFill') continue; }catch(e){}
+        let sc=false; try{ sc=!!lsd.isScale; }catch(e){}
+        const e0=sc?w0*lsO:w0;
+        const f=((mode===0)?e0*s:e0)/w0;
+        if(!(f>0)||Math.abs(f-1)<1e-4) continue;
+        try{
+            let sel;
+            if(runs.length===1) sel=Selection.create(doc,[dupNode]);
+            else { sel=Selection.create(doc,dupNode); sel.addSubSelectionForNode(dupNode,TextSelection.create([new StoryRangeCls(r.begin,r.end)])); }
+            out.push(DocumentCommand.createFormatText(sel,StoryDelta.createGlyphLineStyleDescriptor(lsd.cloneScaled(f)))); n++;
+        }catch(e){ console.log('Text stroke: '+e); }
+    }
     return n;
 }
 
@@ -454,7 +489,7 @@ function performFill(params){
         else if(params.useGrad){ try{ fd=targetGradientFD(n.brushFillDescriptor); }catch(e){} }
         if(fd) fillCmds.push(DocumentCommand.createSetBrushFill(Selection.create(doc,[n]),fd));
     }
-    // v38: stroke width in the same compound
+    // v38: stroke width in the same compound (v39: text too)
     if(params.strokeScale===0||params.strokeScale===1){
         for(let i=0;i<nodes.length;i++){ if(nodes[i]) collectStrokeWeight(nodes[i],fillNodes[specs[i].src],params.strokeScale,specs[i].ls,fillCmds); }
     }
@@ -470,7 +505,7 @@ function performFill(params){
     if(!fillGroup)return null;
     moveIntoGroup(order.map(o=>o.n),fillGroup);
 
-    console.log('Object Fill v38: '+order.length+' placed, '+deleted+' discarded → "'+grpName+'" ('+(Date.now()-t0)+' ms)');
+    console.log('Object Fill v39: '+order.length+' placed, '+deleted+' discarded → "'+grpName+'" ('+(Date.now()-t0)+' ms)');
     try{
         docExec(DocumentCommand.createMoveNodes(fillGroup.selfSelection,targetNode,NodeMoveType.Inside,NodeChildType.Main));
     }catch(e){console.log('Embedding: '+e);}
@@ -490,7 +525,7 @@ function performQuickPreview(params,targetBB,fillBB,isRadial){
     const{grp:fillGroup,name:grpName}=createFillGroup();
     if(!fillGroup)return null;
     moveIntoGroup(nodes.filter(n=>n),fillGroup);
-    console.log('Quick preview v38: '+nodes.length+' dots → "'+grpName+'"');
+    console.log('Quick preview v39: '+nodes.length+' dots → "'+grpName+'"');
     try{docExec(DocumentCommand.createMoveNodes(fillGroup.selfSelection,targetNode,NodeMoveType.Inside,NodeChildType.Main));}catch(e){}
     return fillGroup;
 }

@@ -1,11 +1,15 @@
 'use strict';
 // ============================================================
-//  Scribble v22 (English)
+//  Scribble v23 (English)
 //  Generates curves (individual lines / continuous zig-zag line /
 //  cross-hatch / contour hatch) and clips them into a vector shape
 //  or text object (incl. per-character support), so they can later
 //  be filled with a Vector Brush to create a scribble effect.
 //
+//  v23: fix for Affinity 3.3.4 (INVALID_ARGS while building the dialog):
+//   addUnitValueEditor(label,'','') with only 3 arguments is no longer
+//   accepted. All calls now pass null as the 4th parameter.
+//   Otherwise unchanged from v22.
 //  v22: preview and undo (result unchanged, compared live against v21):
 //   - The preview is a native Affinity preview: all scribble curves,
 //     visibilities and placing in ONE compound that is only displayed -
@@ -726,26 +730,26 @@ gDir.addStaticText('','dependent path brushes.');
 
 // --- Page 2: Angle & Density
 const gWinkel = pageGroup(1, cA, 'Angle (°)');
-const eAngle  = gWinkel.addUnitValueEditor('Angle','','');      eAngle.value=30;
-const eAngleJl= gWinkel.addUnitValueEditor('Jitter Low','','');eAngleJl.value=-3;
-const eAngleJh= gWinkel.addUnitValueEditor('Jitter High','','');  eAngleJh.value=3;
+const eAngle  = gWinkel.addUnitValueEditor('Angle','','',null);      eAngle.value=30;
+const eAngleJl= gWinkel.addUnitValueEditor('Jitter Low','','',null);eAngleJl.value=-3;
+const eAngleJh= gWinkel.addUnitValueEditor('Jitter High','','',null);  eAngleJh.value=3;
 const gHatch = pageGroup(1, cA, 'Hatch Angle (Method 3 only)');
-const eHatch = gHatch.addUnitValueEditor('Extra Angle','',''); eHatch.value=60;
+const eHatch = gHatch.addUnitValueEditor('Extra Angle','','',null); eHatch.value=60;
 const gDichte = pageGroup(1, cB, 'Density (Spacing)');
-const eDens   = gDichte.addUnitValueEditor('Spacing','','');      eDens.value=25;
-const eDensJl = gDichte.addUnitValueEditor('Jitter Low','','');  eDensJl.value=-4;
-const eDensJh = gDichte.addUnitValueEditor('Jitter High','','');   eDensJh.value=4;
+const eDens   = gDichte.addUnitValueEditor('Spacing','','',null);      eDens.value=25;
+const eDensJl = gDichte.addUnitValueEditor('Jitter Low','','',null);  eDensJl.value=-4;
+const eDensJh = gDichte.addUnitValueEditor('Jitter High','','',null);   eDensJh.value=4;
 const eDensGrad = gDichte.addUnitValueEditor('Gradient (-100..100)','','',null,-100,100); eDensGrad.value=0;
 gDichte.addStaticText('','>0 = denser at edge');
 gDichte.addStaticText('','<0 = denser at centre');
 
 // --- Page 3: Curvature
 const gKruemm = pageGroup(2, cA, 'Curvature');
-const eCurv   = gKruemm.addUnitValueEditor('Strength','','');       eCurv.value=8;
-const eCurvJl = gKruemm.addUnitValueEditor('Jitter Low','','');  eCurvJl.value=-3;
-const eCurvJh = gKruemm.addUnitValueEditor('Jitter High','','');   eCurvJh.value=3;
+const eCurv   = gKruemm.addUnitValueEditor('Strength','','',null);       eCurv.value=8;
+const eCurvJl = gKruemm.addUnitValueEditor('Jitter Low','','',null);  eCurvJl.value=-3;
+const eCurvJh = gKruemm.addUnitValueEditor('Jitter High','','',null);   eCurvJh.value=3;
 const cbWave  = gKruemm.addComboBox('Type', ['Half Wave','Full Wave','Frequency'], 0);
-const eFreq   = gKruemm.addUnitValueEditor('Frequency','','');      eFreq.value=2;
+const eFreq   = gKruemm.addUnitValueEditor('Frequency','','',null);      eFreq.value=2;
 const gWelle = pageGroup(2, cB, 'Wavelength & Phase');
 const cbWaveRef = gWelle.addComboBox('Wavelength', ['Per line (individual)','Uniform (longest line)'], 0);
 gWelle.addStaticText('','Uniform: wavelength is based on');
@@ -756,9 +760,9 @@ const ePhase  = gWelle.addUnitValueEditor('Phase Jitter (0-100 %)','','',null,0,
 
 // --- Page 4: Overlap & Output
 const gOverlap = pageGroup(3, cA, 'Path Overlap');
-const eOverlap = gOverlap.addUnitValueEditor('Amount','','');      eOverlap.value=-4;
-const eOverlapJl=gOverlap.addUnitValueEditor('Jitter Low','','');eOverlapJl.value=-4;
-const eOverlapJh=gOverlap.addUnitValueEditor('Jitter High','','');  eOverlapJh.value=4;
+const eOverlap = gOverlap.addUnitValueEditor('Amount','','',null);      eOverlap.value=-4;
+const eOverlapJl=gOverlap.addUnitValueEditor('Jitter Low','','',null);eOverlapJl.value=-4;
+const eOverlapJh=gOverlap.addUnitValueEditor('Jitter High','','',null);  eOverlapJh.value=4;
 const gAusgabe = pageGroup(3, cB, 'Output');
 const eStroke  = gAusgabe.addUnitValueEditor('Stroke Width','','',null,0.1,null); eStroke.value=2;
 const cPenCol  = gAusgabe.addColourPicker('Colour', Colour.createHSLAf({h:0,s:0,l:0.05,alpha:1}));
