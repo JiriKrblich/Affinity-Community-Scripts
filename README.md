@@ -1,18 +1,18 @@
 # Affinity Community Scripts
 
-![Cover photo](/readme/cover.webp)
+![Affinity Community Scripts in Script Manager for Affinity](readme/community.png)
 
-Welcome to the community repository for Affinity App scripts! 
+**[Browse scripts online](https://jirikrblich.github.io/Affinity-Community-Scripts/)** · [Get Script Manager](https://github.com/JiriKrblich/Affinity-script-manager/releases)
 
-This repository serves as the central backend and marketplace for the **[Affinity Script Manager](https://github.com/JiriKrblich/Affinity-script-manager)** desktop application. 
+## Install from your browser
 
-Every script approved and merged into this repository will instantly appear in the "Community Repo" tab for all users of the Script Manager app, allowing them to download and install your scripts with a single click.
+1. Open Affinity, enable its local MCP server and allow saving scripts. Make sure **Window → General → Scripts** has a category.
+2. Open a script in the web directory. Review its source and check all your Scripts categories for existing copies. MCP may only see the first category.
+3. Choose **Install in Affinity** and confirm. Allow local network access if your browser asks. The website connects to Affinity on this computer and saves the script without running it. It does not create a copy in Script Manager.
 
-## 🚀 How to Use (For Users)
+The installer checks the downloaded file against the SHA-256 digest for its published ID and version. This verifies the file contents, not the safety of the code. Install only scripts you trust.
 
-**You don't need to download anything manually from here!** Simply open your **Affinity Script Manager** app, go to the **Community Repo** tab, and browse or install the scripts directly from the user interface.
-
-🌐 **Browse Online:** Don't have the app open? You can also explore the full list of available community scripts directly in your browser here: **[Affinity Community Scripts Web Directory](https://jirikrblich.github.io/Affinity-Community-Scripts/)**
+If your browser blocks local connections, use **Download script** and import the file in Script Manager, or find it in **Community** inside the app. A new revision may be visible before its [distribution entry](DISTRIBUTION.md) is available.
 
 ## 🛠 How to Share Your Script
 

@@ -1,0 +1,94 @@
+:root {
+    color-scheme: dark;
+    --bg: #15171b;
+    --card: #202329;
+    --line: #c2d7ff21;
+    --dim: #b2b6bf;
+    --text: #f2f5fa;
+    --accent: #a9ef80;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+}
+* { box-sizing: border-box }
+body, h1, h2, p { margin: 0 }
+[hidden], :is(.version, .category, #status):empty { display: none }
+button, select, input { color: inherit; font: inherit }
+a { color: inherit; text-decoration: none }
+button, select { cursor: pointer }
+:focus-visible, .search:focus-within { outline: 2px solid var(--accent); outline-offset: 3px }
+.wrap { width: min(1180px, 91%); margin-inline: auto }
+header { background: #17191d; border-bottom: 1px solid var(--line) }
+header .wrap, .brand, .controls, .summary, .actions, .row, .search, footer { display: flex; align-items: center; gap: 12px }
+header .wrap { height: 74px; gap: 26px; font-size: 14px }
+.brand { font-size: 17px; font-weight: 600; letter-spacing: -.025em; margin-right: auto; gap: 9px }
+a:not(.pill):hover, #retry:hover { color: var(--accent) }
+h1 { margin: 56px 0 14px; font-size: clamp(38px, 5vw, 72px); letter-spacing: -.04em; line-height: 1.05 }
+em { color: var(--accent); font-family: Georgia, serif; font-weight: 400 }
+main > p { font-size: 17px; color: var(--dim) }
+.controls { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 18px 0; margin-top: 16px }
+.pill, .search, select { background: #ffffff0a; border: 1px solid var(--line); border-radius: 999px; box-shadow: inset 0 1px #ffffff09, 0 1px 2px #0001 }
+.pill { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 16px; font-size: 14px; font-weight: 500; color: var(--text) }
+.pill:hover, .card:hover .pill { background: #ffffff13 }
+.primary { background: var(--accent); font-weight: 600; color: #14200c; box-shadow: none }
+.primary:hover { background: #bdfb9a }
+button:disabled { opacity: .63; cursor: default }
+.search, select { height: 44px; padding-inline: 16px; min-width: 0 }
+.search { flex: 1; color: var(--dim) }
+.search svg { flex: none }
+input { background: none; border: 0; width: 100%; color: var(--text); outline: none !important }
+input::placeholder { color: #989fab }
+select { appearance: none; max-width: 24%; padding-right: 36px; background: #ffffff0a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23b2b6bf' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") right 15px center / 11px no-repeat }
+option { background: var(--card) }
+.summary, footer, small, .author, .downloads { font-size: 13px; color: var(--dim) }
+.summary { margin-bottom: 18px }
+.summary a, footer a { margin-left: auto }
+#retry { background: none; border: none; text-decoration: underline }
+#scriptsGrid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(330px,100%),1fr)); gap: 20px; min-height: 30vh }
+.card { display: flex; flex-direction: column; padding: 0; background: var(--card); text-align: left; min-width: 0; border-radius: 16px; border: 1px solid var(--line); overflow: hidden; transition: border-color .12s, background .12s }
+.card:hover { background: #24272d; border-color: #a9ef8059 }
+.preview { display: grid; place-items: center; width: 100%; aspect-ratio: 16/9; color: var(--dim); font-size: 13px; background: #191c20; overflow: hidden; position: relative; flex: none }
+.preview img { position: absolute; width: 100%; height: 100%; object-fit: cover }
+.content { display: flex; flex-direction: column; width: 100%; flex: 1; padding: 18px; overflow-wrap: anywhere }
+.row { justify-content: space-between }
+strong { font-size: 17px; line-height: 1.3; font-weight: 600 }
+.author { margin: 5px 0 12px }
+.version, .category { padding: 2px 9px; font-size: 12px; color: var(--dim); border-radius: 999px; border: 1px solid var(--line) }
+.version, .downloads { flex: none }
+.description { font-size: 14px; color: #dce0e7 }
+.card .description { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 20px }
+.bottom { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line) }
+.downloads { margin-left: auto }
+.bottom .pill { min-height: 31px; font-size: 13px; padding: 0 13px }
+footer { margin-top: 48px; border-top: 1px solid var(--line); padding-block: 34px; flex-wrap: wrap }
+body:has(dialog[open]) { overflow: hidden }
+dialog { width: min(94vw, 620px); max-height: 90dvh; padding: 0; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 20px; overflow-wrap: anywhere }
+dialog::backdrop { background: #050608bd }
+.close { position: absolute; z-index: 1; top: 14px; right: 14px; width: 36px; background: #15171be8; font-size: 23px }
+.close:hover { background: var(--bg) }
+dialog img { object-fit: contain !important }
+.body { padding: 24px }
+h2 { line-height: 1.2; letter-spacing: -.02em }
+.actions { margin: 20px 0 12px; flex-wrap: wrap; gap: 9px }
+.actions .pill { min-height: 41px }
+small a { text-decoration: underline }
+#confirm, #status { background: var(--bg); padding: 16px; margin-top: 16px; border-radius: 12px; font-size: 14px }
+#confirm p { margin-top: 8px; color: var(--dim) }
+dialog:has(#confirm:not([hidden])) > .preview { display: none }
+dialog:has(#confirm:not([hidden])) .row { padding-right: 48px }
+dialog:has(#confirm:not([hidden])) .description { display: none }
+dialog:has(#confirm:not([hidden])) h2 { font-size: 19px }
+@media (max-width: 740px) {
+    header .wrap { height: 64px; gap: 12px }
+    .brand { font-size: 15px }
+    .repo { display: none }
+    .controls { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px }
+    .search { grid-column: span 2 }
+    input { font-size: 16px }
+    select { font-size: 13px; max-width: 100%; background-position: right 11px center; padding: 0 25px 0 12px }
+    h1 { margin-top: 32px }
+    main > p { font-size: 15px }
+    .body { padding: 18px }
+    .actions .pill { flex: 1 0 auto }
+    footer a { margin-left: 0 }
+}
