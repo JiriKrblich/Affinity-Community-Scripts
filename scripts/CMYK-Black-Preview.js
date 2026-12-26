@@ -1,7 +1,7 @@
 /**
  * name: CMYK Black Preview
  * description: Shows CMYK blacks on screen the way Adobe apps do with Appearance of Black: Display All Blacks as Rich Black
- * version: 1.0.1
+ * version: 1.0.2
  * author: JiriKrblich
  *
  * 1.0.1 - checked against current Affinity SDK (3.3):
@@ -61,11 +61,6 @@ BP.layerDefinition = function (L) {
 };
 
 // blend range on the underlying composition: { pts } for master, { channel, pts } or { channels: { index: pts } }; pts = [[x, opacity], ...]
-// doc.undoDescription throws INVALID_OP when there is no undo history yet.
-BP.safeUndoDescription = function (doc) {
-    try { return doc.undoDescription; } catch (e) { return null; }
-};
-
 BP.rangeCommand = function (doc, node, range) {
     const { DocumentCommand } = require('/commands');
     const { Selection } = require('/selections');
@@ -75,8 +70,11 @@ BP.rangeCommand = function (doc, node, range) {
     if (range.channels) {
         // channels of the underlying composite in display RGB (0 = R, 1 = G, 2 = B); all must be dark
         for (const ch of Object.keys(range.channels)) bo.setChannelUnderlyingCompositionRanges(Number(ch), Spline.createFromPoints(range.channels[ch].map(p => ({ x: p[0], y: p[1] }))));
-    } else if (range.channel === null || range.channel === undefined) bo.masterUnderlyingCompositionRanges = sp;
-    else bo.setChannelUnderlyingCompositionRanges(range.channel, sp);
+    }
+    if (sp) {
+        if (range.channel == null) bo.masterUnderlyingCompositionRanges = sp;
+        else bo.setChannelUnderlyingCompositionRanges(range.channel, sp);
+    }
     return DocumentCommand.createSetBlendRanges(Selection.create(doc, node), bo);
 };
 
@@ -92,76 +90,75 @@ BP.evaluate = function (doc, variants) {
     const R = require('/rasterobject');
     const spread = doc.currentSpread;
     const S = 12, X0 = -400000, Y0 = -400000;
-    const undoMark = BP.safeUndoDescription(doc);
+
     let executed = 0;
     const exec = (cmd) => { doc.executeCommand(cmd); executed++; };
 
-    const b1 = AddChildNodesCommandBuilder.create();
-    b1.setInsertionTarget(spread);
-    for (let i = 0; i < variants.length; i++) b1.addContainerNode(ContainerNodeDefinition.create('bp-cal'));
-    const c1 = b1.createCommand();
-    exec(c1);
-    const groups = [];
-    for (const n of c1.newNodes) groups.push(n);
+    try {
+        const b1 = AddChildNodesCommandBuilder.create();
+        b1.setInsertionTarget(spread);
+        for (let i = 0; i < variants.length; i++) b1.addContainerNode(ContainerNodeDefinition.create('bp-cal'));
+        const c1 = b1.createCommand(false);
+        exec(c1);
+        const groups = [];
+        for (const n of c1.newNodes) groups.push(n);
 
-    const comp = CompoundCommandBuilder.create();
-    variants.forEach((v, i) => {
-        const b = AddChildNodesCommandBuilder.create();
-        b.setInsertionTarget(groups[i]);
-        const bg = ShapeNodeDefinition.createDefault();
-        bg.shape = ShapeRectangle.create();
-        bg.setBoundingRectangle({ x: X0 - S, y: Y0 + i * S * 2 - S / 2, width: (BP.SWATCH_K.length + 2) * S, height: S * 2 });
-        b.addShapeNode(bg);
-        BP.SWATCH_K.forEach((k, j) => {
-            const def = ShapeNodeDefinition.createDefault();
-            def.shape = ShapeRectangle.create();
-            def.setBoundingRectangle({ x: X0 + j * S, y: Y0 + i * S * 2, width: S, height: S });
-            b.addShapeNode(def);
+        const comp = CompoundCommandBuilder.create();
+        variants.forEach((v, i) => {
+            const b = AddChildNodesCommandBuilder.create();
+            b.setInsertionTarget(groups[i]);
+            const bg = ShapeNodeDefinition.createDefault();
+            bg.shape = ShapeRectangle.create();
+            bg.setBoundingRectangle({ x: X0 - S, y: Y0 + i * S * 2 - S / 2, width: (BP.SWATCH_K.length + 2) * S, height: S * 2 });
+            b.addShapeNode(bg);
+            BP.SWATCH_K.forEach((k, j) => {
+                const def = ShapeNodeDefinition.createDefault();
+                def.shape = ShapeRectangle.create();
+                def.setBoundingRectangle({ x: X0 + j * S, y: Y0 + i * S * 2, width: S, height: S });
+                b.addShapeNode(def);
+            });
+            for (const L of (v ? (Array.isArray(v) ? v : [v]) : [])) b.addSelectiveColourAdjustmentRasterNode(BP.layerDefinition(L));
+            comp.addCommand(b.createCommand(false));
         });
-        for (const L of (v ? (Array.isArray(v) ? v : [v]) : [])) b.addSelectiveColourAdjustmentRasterNode(BP.layerDefinition(L));
-        comp.addCommand(b.createCommand());
-    });
-    exec(comp.createCommand());
-    // fill the swatches (fills passed to definitions are dropped)
-    const comp2 = CompoundCommandBuilder.create();
-    for (const g of groups) {
-        const rects = [...g.children].filter(n => n.brushFillInterface);
-        rects.forEach((r, idx) => {
-            const j = idx - 1;
-            const sw = j < 0 ? 0 : BP.SWATCH_K[j];
-            const cmyk = Array.isArray(sw) ? sw.map(v => v / 100) : sw === -1 ? [1, 1, 1, 1] : [0, 0, 0, sw / 100];
-            comp2.addCommand(DocumentCommand.createSetBrushFill(Selection.create(doc, r), FillDescriptor.createSolid(Colour.createCMYKAf({ c: cmyk[0], m: cmyk[1], y: cmyk[2], k: cmyk[3], alpha: 1 }))));
+        exec(comp.createCommand());
+        // fill the swatches (fills passed to definitions are dropped)
+        const comp2 = CompoundCommandBuilder.create();
+        for (const g of groups) {
+            const rects = [...g.children].filter(n => n.brushFillInterface);
+            rects.forEach((r, idx) => {
+                const j = idx - 1;
+                const sw = j < 0 ? 0 : BP.SWATCH_K[j];
+                const cmyk = Array.isArray(sw) ? sw.map(v => v / 100) : sw === -1 ? [1, 1, 1, 1] : [0, 0, 0, sw / 100];
+                comp2.addCommand(DocumentCommand.createSetBrushFill(Selection.create(doc, r), FillDescriptor.createSolid(Colour.createCMYKAf({ c: cmyk[0], m: cmyk[1], y: cmyk[2], k: cmyk[3], alpha: 1 }))));
+            });
+        }
+        exec(comp2.createCommand());
+
+        // blend ranges for layers that have them
+        const comp3 = CompoundCommandBuilder.create();
+        let nRanges = 0;
+        groups.forEach((g, i) => {
+            const v = variants[i];
+            const L = v ? (Array.isArray(v) ? v : [v]) : [];
+            // Match by internal node type, not the localized description text.
+            const adj = [...g.children].filter(n => n[Symbol.toStringTag] === 'SelectiveColourAdjustmentRasterNode');
+            L.forEach((layer, li) => { if (layer.range && adj[li]) { comp3.addCommand(BP.rangeCommand(doc, adj[li], layer.range)); nRanges++; } });
         });
+        if (nRanges) exec(comp3.createCommand());
+
+        const results = groups.map(g => {
+            const eng = R.NodeRenderingEngine.createDefault(g, R.RasterFormat.RGBA8);
+            const buf = R.PixelBuffer.create(1, 1, R.RasterFormat.RGBA8);
+            return BP.SWATCH_K.map((k, j) => {
+                eng.copyTo(buf, { x: 0, y: 0, width: 1, height: 1 }, Math.floor((j + 1) * S + S / 2), Math.floor(S));
+                const a = new Uint8Array(buf.buffer);
+                return [a[0], a[1], a[2]];
+            });
+        });
+        return results;
+    } finally {
+        while (executed-- > 0 && doc.canUndo) doc.undo();
     }
-    exec(comp2.createCommand());
-
-    // blend ranges for layers that have them
-    const comp3 = CompoundCommandBuilder.create();
-    let nRanges = 0;
-    groups.forEach((g, i) => {
-        const v = variants[i];
-        const L = v ? (Array.isArray(v) ? v : [v]) : [];
-        // Match by internal node type, not the localized description text.
-        const adj = [...g.children].filter(n => n[Symbol.toStringTag] === 'SelectiveColourAdjustmentRasterNode');
-        L.forEach((layer, li) => { if (layer.range && adj[li]) { comp3.addCommand(BP.rangeCommand(doc, adj[li], layer.range)); nRanges++; } });
-    });
-    if (nRanges) exec(comp3.createCommand());
-
-    const results = groups.map(g => {
-        const eng = R.NodeRenderingEngine.createDefault(g, R.RasterFormat.RGBA8);
-        const buf = R.PixelBuffer.create(1, 1, R.RasterFormat.RGBA8);
-        return BP.SWATCH_K.map((k, j) => {
-            eng.copyTo(buf, { x: 0, y: 0, width: 1, height: 1 }, Math.floor((j + 1) * S + S / 2), Math.floor(S));
-            const a = new Uint8Array(buf.buffer);
-            return [a[0], a[1], a[2]];
-        });
-    });
-    // roll back exactly our own steps (history can also contain selection changes)
-    for (let i = 0; i < executed + 6 && doc.canUndo; i++) {
-        doc.undo();
-        if (i + 1 >= executed && BP.safeUndoDescription(doc) === undoMark) break;
-    }
-    return results;
 };
 
 BP.WARM = [1, 2];
@@ -223,7 +220,10 @@ BP.calibrate = function (doc) {
             const x0 = r3(neutralRes[0][ch] / 255 * f + 0.01);
             channels[ch] = [[0, 1], [x0, 1], [r3(x0 + gap), 0], [1, 0]];
         }
-        return { c: strong.c, m: strong.m, y: strong.y, range: { channels } };
+        // The composite can apply the channel ranges to midtones on a spread.
+        // Limit the adjustment to shadows in the master range as well.
+        const pts = [[0, 1], [0.01, 1], [0.05, 0], [1, 0]];
+        return { c: strong.c, m: strong.m, y: strong.y, range: { channels, pts } };
     };
     cands = [];
     for (const f of [1, 1.2, 1.5, 2])
@@ -235,25 +235,46 @@ BP.calibrate = function (doc) {
 
 BP.NAME = '⚠ Black Preview – remove before export';
 
-BP.isPreviewNode = (n) => { try { return String(n.userDescription || n.description || '').indexOf('Black Preview') >= 0; } catch (e) { return false; } };
+BP.isPreviewNode = n => n[Symbol.toStringTag] === 'SelectiveColourAdjustmentRasterNode'
+    && n.userDescription === BP.NAME;
 
+// Facing pages share one layer stack. Never mix nodes from different spreads
+// in a selection, including when toggling or removing the preview.
 BP.containers = function (doc) {
     const out = [];
     for (const spread of doc.spreads) {
-        let artboards = [];
-        try { artboards = [...spread.children].filter(n => n.artboardInterface && n.artboardInterface.isArtboardEnabled); } catch (e) { /* none */ }
-        if (artboards.length) for (const ab of artboards) out.push({ node: ab, artboard: true });
-        else out.push({ node: spread, artboard: false });
+        const boards = spread.pageCount <= 1 && doc.hasArtboards ? [...spread.artboards] : [];
+        if (boards.length) {
+            for (const board of boards) out.push(board.node || board);
+        } else out.push(spread);
     }
     return out;
 };
 
-BP.findPreviewNodes = function (doc) {
-    const found = [];
-    for (const c of BP.containers(doc)) {
-        try { for (const n of c.node.children) if (BP.isPreviewNode(n)) found.push(n); } catch (e) { /* leaf */ }
+// Blend ranges and layer commands require the owning spread to be active.
+BP.onSpreads = function (doc, entries, visit) {
+    const { DocumentCommand } = require('/commands');
+    const original = doc.currentSpread;
+    const selection = doc.selection;
+    function activate(spread) {
+        if (!doc.currentSpread.isSameNode(spread))
+            doc.executeCommand(DocumentCommand.createSetCurrentSpread(spread));
     }
-    return found;
+    try {
+        for (const entry of entries) {
+            const node = Array.isArray(entry) ? entry[0] : entry;
+            activate(node.isSpreadNode ? node : node.spread);
+            visit(entry);
+        }
+    } finally {
+        activate(original);
+        if (selection.length) doc.selection = selection;
+    }
+};
+
+BP.forGroups = function (doc, groups, makeCommand) {
+    const { Selection } = require('/selections');
+    BP.onSpreads(doc, groups, nodes => doc.executeCommand(makeCommand(Selection.create(doc, nodes))));
 };
 
 BP.message = function (text) {
@@ -263,47 +284,36 @@ BP.message = function (text) {
     try { dlg.runModal(); } catch (e) { /* closed */ }
 };
 
-// adds the calibrated preview layers on top of every spread / artboard, returns the new nodes
-BP.addPreview = function (doc, layers) {
+BP.addPreview = function (doc, containers, layers, groups) {
     const { AddChildNodesCommandBuilder, CompoundCommandBuilder, DocumentCommand, InsertionMode } = require('/commands');
     const { Selection } = require('/selections');
-    const containers = BP.containers(doc);
-    const comp = CompoundCommandBuilder.create();
-    for (const c of containers) {
+    BP.onSpreads(doc, containers, target => {
         const b = AddChildNodesCommandBuilder.create();
-        b.setInsertionTarget(c.node);
-        if (c.artboard) b.setInsertionMode(InsertionMode.Inside_AtFront);
-        for (const L of layers) b.addSelectiveColourAdjustmentRasterNode(BP.layerDefinition(L));
-        comp.addCommand(b.createCommand());
-    }
-    doc.executeCommand(comp.createCommand());
-    // the new layers are the last unnamed Selective Colour nodes of each container (children are listed back to front)
-    const added = [];
-    const ranges = CompoundCommandBuilder.create();
-    let nRanges = 0;
-    for (const c of containers) {
-        // Match by internal node type, not the localized description text.
-        const fresh = [...c.node.children].filter(n => n[Symbol.toStringTag] === 'SelectiveColourAdjustmentRasterNode' && !String(n.userDescription || '')).slice(-layers.length);
-        fresh.forEach((node, i) => {
-            added.push(node);
-            if (layers[i] && layers[i].range) { ranges.addCommand(BP.rangeCommand(doc, node, layers[i].range)); nRanges++; }
+        b.setInsertionTarget(target);
+        // Spread children are ordered back to front. Put adjustments above the artwork.
+        b.setInsertionMode(InsertionMode.Inside_AtBack);
+        for (const layer of layers) b.addSelectiveColourAdjustmentRasterNode(BP.layerDefinition(layer));
+        const add = b.createCommand(false);
+        doc.executeCommand(add);
+        // Match calibration order even if Add enumerates nodes in reverse.
+        const created = add.newNodes;
+        const nodes = [...target.children].filter(n => created.some(item => item.isSameNode(n)));
+        if (nodes.length) groups.push(nodes);
+        if (nodes.length !== layers.length) throw new Error('Incomplete preview on a spread.');
+        const setup = CompoundCommandBuilder.create();
+        nodes.forEach((node, i) => {
+            if (layers[i].range) setup.addCommand(BP.rangeCommand(doc, node, layers[i].range));
         });
-    }
-    if (nRanges) doc.executeCommand(ranges.createCommand());
-    if (added.length) {
-        const comp2 = CompoundCommandBuilder.create();
-        const sel = Selection.create(doc, added);
-        comp2.addCommand(DocumentCommand.createSetDescription(sel, BP.NAME));
-        comp2.addCommand(DocumentCommand.createSetEditable(sel, false));
-        doc.executeCommand(comp2.createCommand());
-    }
-    return added;
+        const sel = Selection.create(doc, nodes);
+        setup.addCommand(DocumentCommand.createSetDescription(sel, BP.NAME));
+        setup.addCommand(DocumentCommand.createSetEditable(sel, false));
+        doc.executeCommand(setup.createCommand());
+    });
 };
 
 function main() {
     const { Document } = require('/document');
     const { DocumentCommand } = require('/commands');
-    const { Selection } = require('/selections');
     const { RasterFormat } = require('/colours');
     const { Dialog, DialogResult } = require('/dialog');
     const doc = Document.current;
@@ -314,7 +324,8 @@ function main() {
     }
 
     // preview already in the document: offer to remove it
-    const existing = BP.findPreviewNodes(doc);
+    const containers = BP.containers(doc);
+    const existing = containers.map(c => [...c.children].filter(BP.isPreviewNode)).filter(g => g.length);
     if (existing.length) {
         const dlg = Dialog.create('Black Preview');
         const g = dlg.addColumn().addGroup('');
@@ -322,52 +333,53 @@ function main() {
         g.addStaticText('', 'OK removes them. Cancel keeps them.');
         let ok = false;
         try { ok = dlg.runModal().value === DialogResult.Ok.value; } catch (e) { ok = false; }
-        if (ok) doc.executeCommand(DocumentCommand.createDeleteSelection(Selection.create(doc, existing)));
+        if (ok) BP.forGroups(doc, existing, sel => DocumentCommand.createDeleteSelection(sel));
         return;
     }
 
     // show the preview right away, then ask
-    const mark = BP.safeUndoDescription(doc);
     const cal = BP.calibrate(doc);
-    const added = BP.addPreview(doc, cal.layers);
-    if (!added.length) { BP.message('Could not add the preview layers.'); return; }
+    const added = [];
+    let keep = false;
+    try {
+        BP.addPreview(doc, containers, cal.layers, added);
+        const setVisible = value => {
+            BP.forGroups(doc, added, sel => DocumentCommand.createSetVisibility(sel, value));
+        };
 
-    const dlg = Dialog.create('Black Preview');
-    dlg.initialWidth = 380;
-    const col = dlg.addColumn();
-    const g1 = col.addGroup('');
-    g1.addStaticText('', 'Blacks are shown like Illustrator / InDesign with “Display All Blacks as Rich Black”: 100 K as deep black, K tints as neutral grey.');
-    const show = g1.addSwitch('Show preview', true);
-    const g2 = col.addGroup('');
-    g2.enableSeparator = true;
-    g2.addStaticText('', 'OK – keep the preview layers.');
-    g2.addStaticText('', 'Cancel – remove them.');
-    g2.addStaticText('', '⚠ The layers also affect export and print. Run the script again to remove them before exporting.');
+        const dlg = Dialog.create('Black Preview');
+        dlg.initialWidth = 380;
+        const col = dlg.addColumn();
+        const g1 = col.addGroup('');
+        g1.addStaticText('', 'Preview 100% K as deep black and lighter tints as neutral grey.').isFullWidth = true;
+        const show = g1.addSwitch('Show preview', true);
+        const g2 = col.addGroup('');
+        g2.enableSeparator = true;
+        g2.addStaticText('', 'OK keeps the layers. Cancel removes them.').isFullWidth = true;
+        g2.addStaticText('', 'Preview layers affect print and export. Run this script again to remove them first.').isFullWidth = true;
 
-    let visible = true, busy = false;
-    show.onValueChangedHandler = () => {
-        if (busy) return;
-        busy = true;
-        try {
-            if (show.value !== visible) {
-                visible = show.value;
-                doc.executeCommand(DocumentCommand.createSetVisibility(Selection.create(doc, added), visible));
-            }
-        } finally { busy = false; }
-    };
+        let visible = true, busy = false;
+        show.onValueChangedHandler = () => {
+            if (busy) return;
+            busy = true;
+            try {
+                if (show.value !== visible) {
+                    setVisible(show.value);
+                    visible = show.value;
+                }
+            } finally { busy = false; }
+        };
 
-    let ok = false;
-    try { ok = dlg.runModal().value === DialogResult.Ok.value; } catch (e) { ok = false; }
+        let ok = false;
+        try { ok = dlg.runModal().value === DialogResult.Ok.value; } catch (e) { ok = false; }
 
-    if (ok) {
-        if (!visible) doc.executeCommand(DocumentCommand.createSetVisibility(Selection.create(doc, added), true));
-        return;
-    }
-    // Cancel: roll back to the state before the script ran
-    for (let i = 0; i < 20 && doc.canUndo && BP.safeUndoDescription(doc) !== mark; i++) doc.undo();
-    if (BP.findPreviewNodes(doc).length) {
-        doc.executeCommand(DocumentCommand.createDeleteSelection(Selection.create(doc, BP.findPreviewNodes(doc))));
+        if (ok) {
+            if (!visible) setVisible(true);
+            keep = true;
+        }
+    } finally {
+        if (!keep) BP.forGroups(doc, added, sel => DocumentCommand.createDeleteSelection(sel));
     }
 }
 
-main();
+try { main(); } catch (e) { BP.message('Black Preview failed: ' + (e.message || e)); }

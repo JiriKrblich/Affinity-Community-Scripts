@@ -1,7 +1,7 @@
 /**
  * name: Export Carroussel
  * description: Export a single document as individual panels of a specified size.
- * version: 1.2.1
+ * version: 1.2.2
  * author: rbonelli
  * contributors: jirikrblich
  *
@@ -13,6 +13,7 @@
 const { Document, FileExportOptions, FileExportArea } = require('/document');
 const { Dialog, DialogResult } = require('/dialog');
 const { UnitType } = require('/units');
+const { FileSystemApi, File } = require('/fs');
 const { app } = require('/application');
 const { AddChildNodesCommandBuilder, DocumentCommand } = require('/commands');
 const { ShapeNodeDefinition } = require('/nodes');
@@ -27,7 +28,7 @@ function getFolder(filePath) {
 }
 
 const doc = Document.current;
-if (!doc) { alert('No document is open.'); }
+if (!doc) { app.alert('No document is open.', 'Export Carroussel'); }
 else {
 
 const docW = doc.widthPixels;
@@ -42,7 +43,7 @@ const col = dlg.addColumn();
 col.addGroup('Current document').addStaticText('Dimensions', docW + ' × ' + docH + ' px');
 
 const grpPanel = col.addGroup('Panel dimensions');
-const widthCtrl  = grpPanel.addUnitValueEditor('Width (px)',  UnitType.Pixel, UnitType.Pixel, 1080, 1, docW);
+const widthCtrl  = grpPanel.addUnitValueEditor('Width (px)',  UnitType.Pixel, UnitType.Pixel, Math.min(1080, docW), 1, docW);
 const heightCtrl = grpPanel.addUnitValueEditor('Height (px)', UnitType.Pixel, UnitType.Pixel, docH, 1, docH);
 
 const grpExp = col.addGroup('Export settings');
@@ -74,7 +75,7 @@ else {
   const numPanels = parseInt(panelOptions[numPanelsCtrl.selectedIndex]);
   const format    = formats[formatCtrl.selectedIndex];
   const ext       = /^PNG/i.test(format) ? 'png' : /^JPEG/i.test(format) ? 'jpg' : 'webp';
-  const prefix    = prefixCtrl.text.trim() || 'panel';
+  const prefix    = prefixCtrl.text.trim().replace(/[\\/:*?"<>|\x00-\x1f]/g, '_') || 'panel';
   const dest      = destOptions[destCtrl.selectedIndex];
 
   const outputFolder = dest === 'Document folder' ? docFolder : desktopPath;
@@ -85,45 +86,49 @@ else {
   const originalSelection = doc.selection;
 
   try {
-  for (let i = 0; i < numPanels; i++) {
-    const rect = { x: panelW * i, y: 0, width: panelW, height: panelH };
-    const def = ShapeNodeDefinition.create(ShapeRectangle.create(), rect,
-      FillDescriptor.createSolid(Colour.createRGBA8({ r: 255, g: 0, b: 0, alpha: 10 })), null, null, null);
-    def.userDescription = '__slice_tmp__';
+    for (let i = 0; i < numPanels; i++) {
+      const fileName = prefix + '_' + String(i + 1).padStart(String(numPanels).length, '0') + '.' + ext;
+      const path = outputFolder + sep + fileName;
+      if (FileSystemApi.exists(path) || panelW * (i + 1) > docW) {
+        errors++;
+        console.log('Skipped existing file or out-of-bounds panel: ' + fileName);
+        continue;
+      }
+      const rect = { x: panelW * i, y: 0, width: panelW, height: panelH };
+      const def = ShapeNodeDefinition.create(ShapeRectangle.create(), rect,
+        FillDescriptor.createSolid(Colour.createRGBA8({ r: 255, g: 0, b: 0, alpha: 10 })), null, null, null);
+      def.userDescription = '__slice_tmp__';
 
-    const builder = AddChildNodesCommandBuilder.create();
-    builder.setInsertionTarget(doc.currentSpread);
-    builder.addShapeNode(def);
-    const command = builder.createCommand(true);
-    doc.executeCommand(command);
+      const builder = AddChildNodesCommandBuilder.create();
+      builder.setInsertionTarget(doc.currentSpread);
+      builder.addShapeNode(def);
+      const command = builder.createCommand(true);
+      doc.executeCommand(command);
 
-    const helperNode = command.newNodes[0];
-    if (!helperNode) { errors++; continue; }
+      const helperNode = command.newNodes[0];
+      if (!helperNode) { errors++; continue; }
 
-    try {
-    const exportArea = FileExportArea.createForSelectionArea(helperNode.selfSelection);
-    doc.executeCommand(DocumentCommand.createSetVisibility(helperNode.selfSelection, false));
+      try {
+        const exportArea = FileExportArea.createForSelectionArea(helperNode.selfSelection);
+        doc.executeCommand(DocumentCommand.createSetVisibility(helperNode.selfSelection, false));
 
-    const fileName = prefix + '_' + (i + 1) + '.' + ext;
-    const records  = doc.export(outputFolder + sep + fileName, exportOptions, exportArea);
-
-    for (const r of records.all) {
-      if (r.isSuccess) { exported.push(fileName); console.log('OK: ' + fileName); }
-      else             { errors++;                 console.log('ERROR: ' + r.errorMessage); }
+        const records = doc.export(path, exportOptions, exportArea).all;
+        if (!records.length || records.some(r => !r.isSuccess) || !(File.size(path) > 0))
+          throw new Error('No complete output for ' + fileName);
+        exported.push(fileName);
+      } catch (error) {
+        errors++;
+        console.log('ERROR: panel ' + (i + 1) + ': ' + (error.message || error));
+      } finally {
+        doc.deleteSelection(Selection.create(doc, [helperNode]));
+      }
     }
-    } catch (error) {
-      errors++;
-      console.log('ERROR: panel ' + (i + 1) + ': ' + (error.message || error));
-    } finally {
-      doc.deleteSelection(Selection.create(doc, [helperNode]));
-    }
-  }
   } finally {
     doc.selection = originalSelection;
   }
 
-  alert(errors === 0
+  app.alert(errors === 0
     ? '✅ ' + exported.length + ' file(s) exported successfully!\n\nDestination:\n' + outputFolder + '\n\nFiles:\n' + exported.join('\n')
-    : '⚠️ Completed with ' + errors + ' error(s).\n\nExported:\n' + exported.join('\n'));
+    : '⚠️ Completed with ' + errors + ' error(s).\n\nExported:\n' + exported.join('\n'), 'Export Carroussel');
 }
 }

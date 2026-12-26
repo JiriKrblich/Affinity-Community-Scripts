@@ -1,7 +1,14 @@
+/**
+ * name: OKLCH Color
+ * description: Edit, paste and save OKLCH colors.
+ * version: 1.2.0
+ * author: JiriKrblich
+ */
+
 'use strict';
 
 // ═══════════════════════════════════════════════════════════════
-//  OKLCH Color Editor v5 — Fill · Stroke · Gradient (per-stop)
+//  OKLCH Color Editor — Fill · Stroke · Gradient (per-stop)
 //  - Detects the primary object's editable colour targets:
 //      Fill (solid) · Fill · Stop N (gradient) · Stroke (solid)
 //  - "Target" dropdown picks which colour to edit.
@@ -37,19 +44,34 @@ function rgbToOklch(r8,g8,b8){
     return {L,C:Math.sqrt(av*av+bv*bv),H};
 }
 
-function oklchToRgb(L,C,H,alpha){
+function linearRgb(L,C,H){
     const h=H*Math.PI/180,a=C*Math.cos(h),b=C*Math.sin(h);
     const l_=L+0.3963377774*a+0.2158037573*b;
     const m_=L-0.1055613458*a-0.0638541728*b;
     const s_=L-0.0894841775*a-1.2914855480*b;
     const l=l_*l_*l_,m=m_*m_*m_,s=s_*s_*s_;
-    const cl=v=>Math.min(1,Math.max(0,v));
-    return {
-        r:Math.round(cl(toSrgb( 4.0767416621*l-3.3077115913*m+0.2309699292*s))*255),
-        g:Math.round(cl(toSrgb(-1.2684380046*l+2.6097574011*m-0.3413193965*s))*255),
-        b:Math.round(cl(toSrgb(-0.0041960863*l-0.7034186147*m+1.7076147010*s))*255),
-        a:Math.round(cl(alpha)*255)
-    };
+    return [
+        4.0767416621*l-3.3077115913*m+0.2309699292*s,
+        -1.2684380046*l+2.6097574011*m-0.3413193965*s,
+        -0.0041960863*l-0.7034186147*m+1.7076147010*s
+    ];
+}
+
+// Reduce chroma first to keep hue and lightness stable near the sRGB boundary.
+function fitChroma(L,C,H){
+    const fits = c => linearRgb(L,c,H).every(v => v >= -1e-7 && v <= 1.0000001);
+    if(fits(C)) return C;
+    let lo = 0, hi = C;
+    for(let i=0;i<16;i++){
+        const mid = (lo+hi)/2;
+        if(fits(mid)) lo=mid; else hi=mid;
+    }
+    return lo;
+}
+
+function oklchToRgb(L,C,H,alpha){
+    const [r,g,b] = linearRgb(L,C,H).map(v => Math.round(toSrgb(v)*255));
+    return {r,g,b,a:Math.round(Math.max(0, Math.min(1,alpha))*255)};
 }
 
 function toCss(L,C,H,alpha){
@@ -208,8 +230,9 @@ if(!doc || nodes.length === 0){
         if(suppress) return;
         if(previewSteps){ undoN(previewSteps); previewSteps = 0; }
         const L = slL.value / 100, C = slC.value / 100, H = slH.value, alpha = slA.value / 100;
-        previewSteps = applyTarget(currentTarget(), L, C, H, alpha);
-        cssTxt.text = `${currentTarget().label}:  ${toCss(L, C, H, alpha)}`;
+        const mapped = fitChroma(L,C,H);
+        previewSteps = applyTarget(currentTarget(), L, mapped, H, alpha);
+        cssTxt.text = `${currentTarget().label}:  ${toCss(L,mapped,H,alpha)}${mapped < C ? ' (sRGB gamut)' : ''}`;
     }
 
     // Live sliders.
@@ -219,12 +242,12 @@ if(!doc || nodes.length === 0){
     targetCombo.setOnValueChangedHandler(() => {
         if(previewSteps){ undoN(previewSteps); previewSteps = 0; }
         seedSliders(currentTarget());
-        preview();
+        cssTxt.text = 'Adjust a slider to preview.';
     });
 
-    // Init.
+    // Opening the dialog must not recolour a mixed selection.
     seedSliders(currentTarget());
-    preview();
+    cssTxt.text = 'Adjust a slider to preview.';
 
     // runModal() throws ABORTED on Cancel; treat as "not OK".
     let apply = false;

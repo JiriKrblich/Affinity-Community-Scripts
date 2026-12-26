@@ -1,7 +1,7 @@
 /**
  * name: Split to grid
  * description: Split vector object into n*n grid
- * version: 1.2.0
+ * version: 1.3.0
  * author: JiriKrblich
  *
  * v1.5 fix: the knife cut operates in SPREAD coordinates, but the script used
@@ -181,12 +181,15 @@ function generateGrid(origNode, origBox) {
         }
     }
 
+    if (!pieces.length || (cols * rows > 1 && pieces.length === 1))
+        throw new Error('The grid produced no usable split.');
     currentPieces = pieces;
 }
 
 // Main
 function run() {
     const doc = Document.current;
+    if (!doc) { console.log('Open a document first.'); return; }
     const sel = doc.selection;
 
     if (!sel || sel.length === 0) {
@@ -262,6 +265,7 @@ function run() {
     gapCtrl.showPopupSlider = true;
     gapCtrl.value = config.gap;
 
+    const keepOriginal = sg.addSwitch('Keep hidden original', false);
     const statusGrp = col.addGroup('');
     statusGrp.enableSeparator = true;
     const statusTxt = statusGrp.addStaticText('', '');
@@ -322,7 +326,7 @@ function run() {
     try { apply = dialog.runModal().value === DialogResult.Ok.value; } catch (e) { apply = false; }
 
     if (apply) {
-        if (currentPieces.length === 0 && !updatePreview(true)) {
+        if (!updatePreview(false)) {
             restoreStart();
             const errDlg = Dialog.create('Split to Grid - Error');
             errDlg.addColumn().addGroup('').addStaticText('', statusTxt.text).isFullWidth = true;
@@ -330,11 +334,14 @@ function run() {
             return;
         }
 
-        // Apply: delete the hidden original and keep the live-preview slices.
+        if (keepOriginal.value) return;
         try {
             doc.executeCommand(
                 DocumentCommand.createDeleteSelection(origNode.selfSelection, false));
-        } catch (e) { /* already gone */ }
+        } catch (e) {
+            restoreStart();
+            throw e;
+        }
         currentPieces = [];
     } else {
         // Cancel: back to the exact start state (original visible, no slices).

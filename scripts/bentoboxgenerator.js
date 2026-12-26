@@ -1,7 +1,7 @@
 /**
  * name: Bento Box Generator
  * description: Generates a Bento Grid on the chosen artboard (or the whole spread) with live preview.
- * version: 2.9
+ * version: 3.0.0
  * author: JiriKrblich / Claude
  *
  * v2.8/2.9: artboard-aware.
@@ -32,6 +32,13 @@ const { ShapeNodeDefinition } = require('/nodes');
 
 let config = { blockCount: 8, cornerRadius: 15, padding: 40, gap: 20, fillMode: 0 };
 
+// A shared seed reproduces both geometry and swatches for the same target.
+let randomState = 1;
+function random() {
+    randomState = (Math.imul(1664525, randomState) + 1013904223) >>> 0;
+    return randomState / 4294967296;
+}
+
 function computeParams(n) {
     if (n <= 3) return { gridSize: Math.max(6, n * 2), maxSpan: 999, minCells: 1 };
     const gs = Math.max(n + 4, 12);
@@ -46,7 +53,7 @@ function splitRect(r, doH, minCells, maxSpan) {
         const flo = slo <= shi ? slo : lo;
         const fhi = slo <= shi ? shi : hi;
         if (flo > fhi) return null;
-        const s = flo + Math.floor(Math.random() * (fhi - flo + 1));
+        const s = flo + Math.floor(random() * (fhi - flo + 1));
         return [{ col: r.col, row: r.row, w: s, h: r.h },
                 { col: r.col + s, row: r.row, w: r.w - s, h: r.h }];
     } else {
@@ -57,7 +64,7 @@ function splitRect(r, doH, minCells, maxSpan) {
         const flo = slo <= shi ? slo : lo;
         const fhi = slo <= shi ? shi : hi;
         if (flo > fhi) return null;
-        const s = flo + Math.floor(Math.random() * (fhi - flo + 1));
+        const s = flo + Math.floor(random() * (fhi - flo + 1));
         return [{ col: r.col, row: r.row, w: r.w, h: s },
                 { col: r.col, row: r.row + s, w: r.w, h: r.h - s }];
     }
@@ -69,7 +76,7 @@ function tryGenerate(n, gridSize, maxSpan, minCells) {
         if (idx < 0) break;
         const r = rects.splice(idx, 1)[0];
         const overH = r.w > maxSpan, overV = r.h > maxSpan;
-        const doH = overH && !overV ? true : !overH && overV ? false : Math.random() < 0.5;
+        const doH = overH && !overV ? true : !overH && overV ? false : random() < 0.5;
         const pieces = splitRect(r, doH, minCells, maxSpan) || splitRect(r, !doH, minCells, maxSpan);
         if (!pieces) { rects.push(r); break; }
         rects.push(...pieces);
@@ -78,11 +85,11 @@ function tryGenerate(n, gridSize, maxSpan, minCells) {
         const eligible = rects.filter(r => r.w >= 2 * minCells || r.h >= 2 * minCells);
         if (!eligible.length) break;
         const total = eligible.reduce((s, r) => s + r.w * r.h, 0);
-        let pick = Math.random() * total, chosen = eligible[eligible.length - 1];
+        let pick = random() * total, chosen = eligible[eligible.length - 1];
         for (const r of eligible) { pick -= r.w * r.h; if (pick <= 0) { chosen = r; break; } }
         rects.splice(rects.indexOf(chosen), 1);
         const cH = chosen.w >= 2 * minCells, cV = chosen.h >= 2 * minCells;
-        const doH = cH && cV ? Math.random() < chosen.w / (chosen.w + chosen.h) : cH;
+        const doH = cH && cV ? random() < chosen.w / (chosen.w + chosen.h) : cH;
         const pieces = splitRect(chosen, doH, minCells, 9999);
         if (!pieces) { rects.push(chosen); break; }
         rects.push(...pieces);
@@ -99,11 +106,15 @@ function generateControlledLayout(n, canvasAspect) {
             layout.every(([,, w, h]) => { const ar = (w * canvasAspect) / h; return ar >= 0.25 && ar <= 4.0; });
         if (valid) return { layout, gridSize };
     }
-    return { layout: tryGenerate(n, gridSize, maxSpan, minCells), gridSize };
+    // Extreme aspect ratios may not admit an acceptable random layout.
+    const horizontal = canvasAspect >= 1;
+    const layout = Array.from({ length: n }, (_, i) =>
+        horizontal ? [i, 0, 1, n] : [0, i, n, 1]);
+    return { layout, gridSize: n };
 }
 function createPreviewPlan(blockCount, canvasAspect) {
     const generated = generateControlledLayout(blockCount, canvasAspect);
-    generated.swatches = generated.layout.map(() => ({ r: Math.random(), g: Math.random(), b: Math.random(), shade: Math.random() }));
+    generated.swatches = generated.layout.map(() => ({ r: random(), g: random(), b: random(), shade: random() }));
     return generated;
 }
 
@@ -257,7 +268,7 @@ function main() {
     }
 
     const grp = col.addGroup('Settings');
-    const blockCtrl = grp.addUnitValueEditor('Block count', UnitType.None, UnitType.None, config.blockCount, 3, 16);
+    const blockCtrl = grp.addUnitValueEditor('Block count', UnitType.Number, UnitType.Number, config.blockCount, 3, 16);
     blockCtrl.showPopupSlider = true; blockCtrl.precision = 0;
     const radiusCtrl = grp.addUnitValueEditor('Corner radius', UnitType.Pixel, UnitType.Pixel, config.cornerRadius, 0, 200);
     radiusCtrl.showPopupSlider = true;
@@ -272,6 +283,7 @@ function main() {
     modeCombo.isFullWidth = true;
 
     const actGrp = col.addGroup('Actions');
+    const seedCtrl = actGrp.addTextBox('Seed', String(Date.now() >>> 0));
     const statusTxt = actGrp.addStaticText('', '');
     statusTxt.isFullWidth = true;
     const regenBtn = actGrp.addButton('Regenerate layout');
@@ -289,8 +301,13 @@ function main() {
     function ensurePreviewPlan(forceNewLayout) {
         const box = currentTarget().box;
         const canvasAspect = box.width / box.height;
-        if (forceNewLayout || !previewPlan || previewPlan.layout.length !== config.blockCount) {
+        const seed = Number(seedCtrl.text);
+        if (!seedCtrl.text.trim() || !Number.isInteger(seed) || seed < 0 || seed > 4294967295)
+            throw new Error('Use an integer seed from 0 to 4294967295.');
+        if (forceNewLayout || !previewPlan || previewPlan.seed !== seed || previewPlan.layout.length !== config.blockCount) {
+            randomState = seed;
             previewPlan = createPreviewPlan(config.blockCount, canvasAspect);
+            previewPlan.seed = seed;
         }
     }
 
@@ -310,6 +327,7 @@ function main() {
         if (updating) return false;
         updating = true;
         try {
+            deleteCurrent();
             readConfig();
             ensurePreviewPlan(forceNewLayout);
             const target = currentTarget();
@@ -319,7 +337,6 @@ function main() {
                 statusTxt.text = 'Padding / gap too large for this target — reduce them.';
                 return false;
             }
-            deleteCurrent();
             const cmd = createBentoCommand(target, previewPlan);
             doc.executeCommand(cmd);
             currentNodes = cmd.newNodes || [];
@@ -337,7 +354,11 @@ function main() {
         c.setOnValueChangedHandler(() => rebuild(false)));
     modeCombo.setOnValueChangedHandler(() => rebuild(false));
     if (targetCombo) targetCombo.setOnValueChangedHandler(() => rebuild(true)); // new artboard -> fresh layout in it
-    regenBtn.setOnClickHandler(() => rebuild(true));
+    seedCtrl.setOnValueChangedHandler(() => rebuild(false));
+    regenBtn.setOnClickHandler(() => {
+        seedCtrl.text = String(Date.now() >>> 0);
+        rebuild(true);
+    });
 
     rebuild(true);
 
@@ -350,7 +371,11 @@ function main() {
     }
 
     if (apply) {
-        // keep committed nodes
+        if (!currentNodes.length) {
+            const error = Dialog.create('Bento Box Generator');
+            error.addColumn().addGroup('').addStaticText('', statusTxt.text);
+            try { error.runModal(); } catch (e) { /* closed */ }
+        }
     } else {
         deleteCurrent();
     }

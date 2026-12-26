@@ -1,3 +1,10 @@
+/**
+ * name: Optical Kerning
+ * description: Automatically kerns the selected text by the shapes of the letters
+ * version: 1.1.0
+ * author: JiriKrblich
+ */
+
 // Optical Kerning
 // Automatically kerns the selected text by the shapes of the letters – also for fonts
 // with no kerning or with badly set sidebearings (LSB/RSB).
@@ -217,10 +224,11 @@ OK.measureNode = function (doc, node, cfg, cache, limit) {
         const ch = text[k];
         E.push({ pos: p, ch, oi: OK.hasOutline(ch) ? oi++ : -1 });
     }
-    if (oi < ppc.polyCurveCount) return { node, text, error: 'character and outline count mismatch (ligatures?)', pairs: [], kerned: [] };
-    if (oi > ppc.polyCurveCount) {
-        // overflowing text frame: the hidden tail has no outlines
-        for (const e of E) if (e.oi >= ppc.polyCurveCount) e.oi = -1;
+    // A missing outline may be a ligature anywhere in the line, not just
+    // overset text at the end. Never shift every following kerning position.
+    if (oi !== ppc.polyCurveCount || ![0, 1].includes(range.end - range.begin - text.length) ||
+        /[\uD800-\uDFFF\u200D\u00AD]|\p{M}/u.test(text)) {
+        return { node, text, error: 'ambiguous character mapping', pairs: [], kerned: [] };
     }
     const kerned = [];
     for (const e of E) {
@@ -278,6 +286,7 @@ OK.measureNode = function (doc, node, cfg, cache, limit) {
 OK.propose = function (measured, cfg) {
     const items = [];
     for (const p of measured.pairs) {
+        if (cfg.preserveManual && p.oldKern !== 0) continue;
         if (!p.letters && !cfg.includePunctuation) continue;
         const b = p.base;
         let kU = (b.T * cfg.tightness + p.track * p.em - b.area) * cfg.strength;
@@ -421,14 +430,16 @@ OK.buildDialog = function (targets) {
     const gOptions = col.addGroup('Options');
     gOptions.enableSeparator = true;
     const punct = gOptions.addSwitch('Kern punctuation', false);
+    const preserve = gOptions.addSwitch('Keep manual kerning', true);
     const preview = gOptions.addSwitch('Live preview', true);
 
     const gInfo = col.addGroup('');
     gInfo.enableSeparator = true;
     const scope = targets.length === 1 ? (targets[0].limit ? 'Highlighted text' : '1 text object') : targets.length + ' text objects';
     const info = gInfo.addStaticText(scope, '');
+    info.isFullWidth = true;
 
-    return { dlg, mode, preset, spacing, strength, punct, preview, info };
+    return { dlg, mode, preset, spacing, strength, punct, preserve, preview, info };
 };
 
 OK.readSettings = function (ui) {
@@ -437,6 +448,7 @@ OK.readSettings = function (ui) {
         cfg: Object.assign({}, OK.defaults, {
             strength: Math.max(0, Math.min(1, ui.strength.value / 100)),
             tightness: Math.max(0.3, ui.spacing.value / 100),
+            preserveManual: ui.preserve.value,
             includePunctuation: ui.punct.value,
         }),
     };
@@ -479,8 +491,10 @@ function main() {
             ui.spacing.isEnabled = optical;
             ui.strength.isEnabled = optical;
             ui.punct.isEnabled = optical;
+            ui.preserve.isEnabled = optical;
             const st = session.update(settings, ui.preview.value);
-            ui.info.text = OK.formatStats(settings, st);
+            ui.info.text = OK.formatStats(settings, st) +
+                (errors.length ? '\nSkipped ' + errors.length + ' ambiguous text object(s).' : '');
         } finally {
             updating = false;
         }
@@ -491,7 +505,7 @@ function main() {
         try { ui.spacing.value = OK.PRESETS[ui.preset.selectedIndex]; } finally { updating = false; }
         refresh();
     };
-    for (const c of [ui.mode, ui.spacing, ui.strength, ui.punct, ui.preview]) c.onValueChangedHandler = refresh;
+    for (const c of [ui.mode, ui.spacing, ui.strength, ui.punct, ui.preserve, ui.preview]) c.onValueChangedHandler = refresh;
     refresh();
 
     let ok = false;

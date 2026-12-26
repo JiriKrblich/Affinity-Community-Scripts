@@ -1,7 +1,7 @@
 /**
  * name: Smart Exporter
  * description: Export the selected artboard or selected objects to multiple formats in one run.
- * version: 1.4.0
+ * version: 1.4.1
  * author: JiriKrblich / Codex
  */
 
@@ -13,6 +13,7 @@ const { Dialog, DialogResult } = require('/dialog');
 const { DocumentCommand } = require('/commands');
 const { Size } = require('/geometry');
 const { Selection } = require('/selections');
+const { FileSystemApi, File } = require('/fs');
 const { EnumerationResult } = require('affinity:common');
 
 const FORMATS = [
@@ -66,7 +67,7 @@ function selectedNodes(doc) {
     try {
         const sel = doc.selection;
         if (!sel || sel.length === 0) return [];
-        return sel.nodes || [];
+        return Array.from(sel.nodes || []);
     } catch (e) {
         return [];
     }
@@ -162,7 +163,7 @@ function findPreset(format, presets) {
 }
 
 function showOptionsDialog(target, presets) {
-    const dialog = Dialog.create('Smart Exporter v1.4');
+    const dialog = Dialog.create('Smart Exporter');
     dialog.initialWidth = 520;
 
     const left = dialog.addColumn();
@@ -300,7 +301,7 @@ function createArea(doc, target, nodesOverride) {
     return FileExportArea.createForSelection(Selection.create(doc, nodesOverride || target.nodes, true));
 }
 
-function duplicateTargetForVectorExport(doc, target) {
+function duplicateTargetForVectorExport(doc, target, temporary) {
     const sourceSelection = Selection.create(doc, target.nodes, true);
     const duplicateCommand = DocumentCommand.createTransform(
         sourceSelection,
@@ -312,24 +313,13 @@ function duplicateTargetForVectorExport(doc, target) {
     const duplicateNodes = duplicateCommand.newNodes || [];
     if (!duplicateNodes.length) throw new Error('Could not create temporary vectorized copy.');
 
-    try {
-        const duplicateSelection = Selection.create(doc, duplicateNodes, true);
-        doc.executeCommand(DocumentCommand.createConvertToCurves(duplicateSelection));
-    } catch (e) {
-        deleteTempNodes(doc, duplicateNodes);
-        throw e;
-    }
-
-    const convertedNodes = selectedNodes(doc);
-    if (!convertedNodes.length) return duplicateNodes;
-    return convertedNodes;
-}
-
-function deleteTempNodes(doc, nodes) {
-    if (!nodes || !nodes.length) return;
-    try {
-        doc.executeCommand(DocumentCommand.createDeleteSelection(Selection.create(doc, nodes, true), false));
-    } catch (e) {}
+    temporary.nodes = duplicateNodes;
+    const duplicateSelection = Selection.create(doc, duplicateNodes, true);
+    const convert = DocumentCommand.createConvertToCurves(duplicateSelection);
+    doc.executeCommand(convert);
+    const converted = convert.newNodes;
+    if (converted.length) temporary.nodes = converted;
+    return temporary.nodes;
 }
 
 function runExports(doc, target, options, folder, presets) {
@@ -337,42 +327,50 @@ function runExports(doc, target, options, folder, presets) {
     const exported = [];
     const failed = [];
 
-    if (options.vectorizeTexts) {
-        exportNodes = duplicateTargetForVectorExport(doc, target);
-    }
-
-    for (const format of options.formats) {
-        const presetName = findPreset(format, presets);
-        if (!presetName) {
-            failed.push(format.label + ': export preset not found.');
-            continue;
+    const temporary = { nodes: [] };
+    try {
+        if (options.vectorizeTexts) {
+            exportNodes = duplicateTargetForVectorExport(doc, target, temporary);
         }
 
-        const path = pathJoin(folder, options.fileName + '.' + format.extension);
-        try {
-            const exportOptions = FileExportOptions.createWithPresetName(presetName);
-            const area = createArea(doc, target, exportNodes);
-            const size = exportSizeForScale(target, exportNodes, options.scale, format);
-            const records = doc.export(path, exportOptions, area, size);
-            const collected = collectExportRecords(records);
-            if (!collected.length) {
-                exported.push(path);
+        for (const format of options.formats) {
+            const presetName = findPreset(format, presets);
+            if (!presetName) {
+                failed.push(format.label + ': export preset not found.');
                 continue;
             }
-            for (const record of collected) {
-                if (record.ok) {
-                    exported.push(record.path || path);
-                    if (record.warning) failed.push(format.label + ' warning: ' + record.warning);
-                } else {
-                    failed.push(format.label + ': ' + (record.error || 'Export failed.'));
+
+            const path = pathJoin(folder, options.fileName + '.' + format.extension);
+            try {
+                if (FileSystemApi.exists(path)) throw new Error('Already exists: ' + path);
+                const exportOptions = FileExportOptions.createWithPresetName(presetName);
+                const area = createArea(doc, target, exportNodes);
+                const size = exportSizeForScale(target, exportNodes, options.scale, format);
+                const records = doc.export(path, exportOptions, area, size);
+                const collected = collectExportRecords(records);
+                if (!collected.length) {
+                    failed.push(format.label + ': no export record.');
+                    continue;
                 }
+                for (const record of collected) {
+                    if (record.ok && File.size(record.path || path) > 0) {
+                        exported.push(record.path || path);
+                        if (record.warning) failed.push(format.label + ' warning: ' + record.warning);
+                    } else {
+                        failed.push(format.label + ': ' + (record.error || 'Export failed.'));
+                    }
+                }
+            } catch (e) {
+                failed.push(format.label + ': ' + (e.message || String(e)));
             }
-        } catch (e) {
-            failed.push(format.label + ': ' + (e.message || String(e)));
+        }
+    } finally {
+        // Never delete the current selection: it may include original artwork.
+        if (temporary.nodes.length) {
+            const copies = Selection.create(doc, temporary.nodes, true);
+            doc.executeCommand(DocumentCommand.createDeleteSelection(copies, false));
         }
     }
-
-    deleteTempNodes(doc, exportNodes);
     return { exported, failed };
 }
 

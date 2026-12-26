@@ -1,6 +1,6 @@
 {
   "repository": "Affinity Community Scripts",
-  "last_updated": "2026-12-24",
+  "last_updated": "2026-12-25",
   "scripts": [
     {
       "id": "markdown_import_to_text_frame",
@@ -46,7 +46,7 @@
       "description": "Exports all/selected artboards, spreads or docs with max. size limit",
       "author": "JiriKrblich",
       "url": "https://jirikrblich.netlify.app",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "category": "Export",
       "image":"https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/smart_jpeg_export.jpg",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/smart_jpeg_export.js"
@@ -57,7 +57,7 @@
       "description": "Replaces spaces after lone single characters with non-breaking spaces (Slavic languages)",
       "author": "JiriKrblich",
       "url": "https://jirikrblich.netlify.app",
-      "version": "1.1",
+      "version": "1.2.0",
       "category": "Text",
       "image":"https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/single-char_linebreak_fix.gif",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/single-char_linebreak_fix.js"
@@ -98,7 +98,7 @@
       "description": "Generates Bento Grid/Box on the current page/artboard",
       "author": "JiriKrblich",
       "url": "https://jirikrblich.netlify.app",
-      "version": "1.3",
+      "version": "3.0.0",
       "category": "Generator",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/bentobox.gif",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/bentoboxgenerator.js"
@@ -200,7 +200,7 @@
       "description": "Edit, paste and save OKLCH colors.",
       "author": "JiriKrblich",
       "url": "https://jirikrblich.netlify.app",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "category": "Color",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/oklch.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/oklch_color.js"
@@ -212,7 +212,7 @@
       "author": "JiriKrblich",
       "contributors":"Erhard.otto",
       "url": "https://jirikrblich.netlify.app",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "category": "Object",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/splittogrid.gif",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/split_to_grid.js"
@@ -387,7 +387,7 @@
       "description": "Export a single document as individual panels of a specified size.",
       "author": "rbonelli",
       "contributors": "jirikrblich",
-      "version": "1.2.1",
+      "version": "1.2.2",
       "category": "Export",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/exportcarousel.jpg",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/export-carroussel.js"
@@ -584,7 +584,7 @@
       "author": "JiriKrblich",
       "contributors":"BlackMortimer-13",
       "url": "https://jirikrblich.netlify.app",
-      "version": "3.0.0",
+      "version": "3.0.1",
       "category": "Object",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/simplify_curves.gif",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/simplify_curves.js"
@@ -606,7 +606,7 @@
       "description": "Draw presentation-style fake anchor points and Bezier handles over the selected curve.",
       "author": "JiriKrblich",
       "url": "https://jirikrblich.netlify.app",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "category": "Object",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/curvemockupoverlay.jpg",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/curve-mockup-overlay.js"
@@ -617,7 +617,7 @@
       "description": "Export the selected artboard or selected objects to multiple formats in one run.",
       "author": "JiriKrblich",
       "url": "https://jirikrblich.netlify.app",
-      "version": "1.4.0",
+      "version": "1.4.1",
       "category": "Export",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/smart-exporter.jpg",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/smart-exporter.js"
@@ -1372,7 +1372,7 @@
       "description": "Automatically kerns the selected text by the shapes of the letters",
       "author": "JiriKrblich",
       "url": "https://jirikrblich.netlify.app",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "category": "Text",
       "image":"https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/optical-kerning.jpg",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/optical-kerning.js"
@@ -1384,7 +1384,7 @@
       "author": "JiriKrblich",
       "contributors":"Erhard.otto",
       "url": "https://jirikrblich.netlify.app",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "category": "Color",
       "image":"https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/CMYK-Black-Preview.jpg",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/CMYK-Black-Preview.js"

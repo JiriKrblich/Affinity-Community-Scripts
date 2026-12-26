@@ -1,7 +1,15 @@
+/**
+ * name: Simplify Curves
+ * description: Script for reducing points of object curves
+ * version: 3.0.1
+ * author: JiriKrblich
+ * contributors: BlackMortimer-13
+ */
+
 "use strict";
 
 // =============================================================================
-// PATH SIMPLIFY PRO v1.2 (Primordial Algorithm & Crash-Free Safe Pipeline)
+// PATH SIMPLIFY PRO (Primordial Algorithm & Crash-Free Safe Pipeline)
 // Serif Affinity Designer / Photo / Publisher (v3g Multi-Effect Standard & In-Place)
 //
 // Key Features:
@@ -1064,7 +1072,7 @@ function makeSourceDefinitions(entries) {
     if (entry.transform) {
       def.transform = entry.transform.clone();
     }
-    def.name = `${SOURCE_PREFIX} ${index + 1}`;
+    def.userDescription = `${SOURCE_PREFIX} ${index + 1}`;
     return def;
   });
 }
@@ -1084,7 +1092,7 @@ function makeResultDefinitions(entries, pipeline) {
     if (entry.transform) {
       def.transform = entry.transform.clone();
     }
-    def.name = `${RESULT_PREFIX} ${index + 1}`;
+    def.userDescription = `${RESULT_PREFIX} ${index + 1}`;
     return def;
   });
 }
@@ -1093,7 +1101,7 @@ function addDefinitionsInsideGroup(group, definitions) {
   if (!definitions || !definitions.length) return [];
   const builder = AddChildNodesCommandBuilder.create();
   builder.setInsertionTargetSelection(mkSel(group));
-  builder.setInsertionMode(InsertionMode.Inside);
+  builder.setInsertionMode(InsertionMode.Inside_AtFront);
 
   for (const def of definitions) {
     builder.addPolyCurveNode(def);
@@ -1150,7 +1158,7 @@ function doPreviewPipeline(document, previewEntries, pipeline) {
 
     const addB = AddChildNodesCommandBuilder.create();
     addB.setInsertionTargetSelection(mkSel(entry.sourceNode));
-    addB.setInsertionMode(InsertionMode.Before);
+    addB.setInsertionMode(InsertionMode.Behind);
     addB.addNode(def);
 
     const cmd = addB.createCommand(false, NodeChildType.Main);
@@ -1197,7 +1205,7 @@ function showDialog(title, initialParams, entries, onPreview) {
   cornerAngleEd.precision = 0;
   cornerAngleEd.showPopupSlider = true;
 
-  const modeSw = grp.addSwitch("Non-destructive container (v3g)", initialParams.isContainerMode);
+  const modeSw = grp.addSwitch("Non-destructive container", initialParams.isContainerMode);
 
   const statsGrp = col.addGroup("Real-Time Curve Analysis");
   const statsText = statsGrp.addStaticText(null, `Original Nodes: ${totalOrigNodes} (${entries.length} path${entries.length > 1 ? "s" : ""})`);
@@ -1265,7 +1273,7 @@ function showDialog(title, initialParams, entries, onPreview) {
             ? ((totalSimpNodes - totalOrigNodes) / totalOrigNodes * 100).toFixed(1)
             : 0;
 
-          statsText.text = `Nodes: ${totalOrigNodes}  ➔  ${totalSimpNodes} (${pct > 0 ? "+" : ""}${pct}%) [${entries.length} paths]`;
+          statsText.text = `Nodes: ${totalOrigNodes}  ➔  ${totalSimpNodes} (${pct > 0 ? "+" : ""}${pct}%) [${entries.length} ${entries.length === 1 ? 'path' : 'paths'}]`;
           tolText.text = `Tolerance: ±${maxTolerance.toFixed(2)} px (${(currentParams.threshold * 100).toFixed(2)}%)`;
 
           onPreview(currentParams);
@@ -1288,8 +1296,12 @@ function showDialog(title, initialParams, entries, onPreview) {
   // Initial preview on open
   applyPreview(true);
 
-  const result = dlg.show();
-  clearPreviews(doc);
+  let result;
+  try { result = dlg.runModal(); }
+  catch (e) {
+    if (!/ABORTED/i.test(String(e.code || e.message || e))) throw e;
+    return { ok: false, params: readValues() };
+  } finally { clearPreviews(doc); }
 
   return {
     ok: result.value === DialogResult.Ok.value,
@@ -1326,7 +1338,7 @@ function executeInPlace(entries, params, originalSelectedNodes) {
       // Create new node right next to original inside its parent, copy styles, delete original
       const addB = AddChildNodesCommandBuilder.create();
       addB.setInsertionTargetSelection(mkSel(sourceNode));
-      addB.setInsertionMode(InsertionMode.Before);
+      addB.setInsertionMode(InsertionMode.Behind);
 
       const def = PolyCurveNodeDefinition.create(
         simplifiedPolyCurve,
@@ -1338,7 +1350,7 @@ function executeInPlace(entries, params, originalSelectedNodes) {
       if (transform) {
         def.transform = transform.clone();
       }
-      if (name) def.name = name;
+      if (name) def.userDescription = name;
       addB.addNode(def);
 
       const addCmd = addB.createCommand(false, NodeChildType.Main);
@@ -1370,7 +1382,7 @@ function executeContainer(entries, sourceNodes, params, originalSelectedNodes) {
   const groupName = formatPipelineGroupName(pipeline);
   const gBuilder = AddChildNodesCommandBuilder.create();
   gBuilder.setInsertionTargetSelection(mkSel(sourceNodes[0]));
-  gBuilder.setInsertionMode(InsertionMode.Before);
+  gBuilder.setInsertionMode(InsertionMode.Behind);
   gBuilder.addContainerNode(ContainerNodeDefinition.create(groupName));
   const gCmd = gBuilder.createCommand(false, NodeChildType.Main);
   doc.executeCommand(gCmd);

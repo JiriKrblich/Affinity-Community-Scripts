@@ -1,7 +1,7 @@
 /**
  * name: Smart JPEG Export
  * description: Exports all/selected artboards, spreads or docs with max. size limit
- * version: 1.1
+ * version: 1.1.1
  * author: JiriKrblich
  */
 
@@ -27,29 +27,36 @@ const JPEG_PRESETS = [
   'JPEG (Low quality)',
 ];
 
-function tryExport(doc, presetName, exportArea, outPath) {
-  try {
-    const opts = FileExportOptions.createWithPresetName(presetName);
-    doc.export(outPath, opts, exportArea, null);
-    return getFileSize(outPath) > 0;
-  } catch(e) { return false; }
+function writeJpeg(doc, preset, area, path) {
+  const options = FileExportOptions.createWithPresetName(preset);
+  const records = doc.export(path, options, area, null).all;
+  const bytes = getFileSize(path);
+  if (!records.length || records.some(r => !r.isSuccess) || !bytes)
+    throw new Error('Could not write ' + path);
+  return bytes;
 }
 
-function exportBestFit(doc, exportArea, maxBytes, outPath, tmpDir) {
-  const tmpPath = `${tmpDir}/_tmp_size_check.jpg`;
+function exportBestFit(doc, area, maxBytes, path, dir) {
+  if (FileSystemApi.exists(path)) throw new Error('Already exists: ' + path);
+  let best = null;
+  let lastError;
   for (const preset of JPEG_PRESETS) {
-    const ok = tryExport(doc, preset, exportArea, tmpPath);
-    if (ok) {
-      const sz = getFileSize(tmpPath);
-      try { FileSystemApi.remove(tmpPath); } catch(e) {}
-      if (sz <= maxBytes) {
-        tryExport(doc, preset, exportArea, outPath);
-        return { preset, size: getFileSize(outPath), warning: false };
-      }
+    const tmp = dir + '/jpeg-check-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.jpg';
+    if (FileSystemApi.exists(tmp)) continue;
+    try {
+      const size = writeJpeg(doc, preset, area, tmp);
+      if (!best || size < best.size) best = { preset, size };
+      if (size <= maxBytes) break;
+    } catch (e) {
+      lastError = e;
+    } finally {
+      if (FileSystemApi.exists(tmp)) FileSystemApi.remove(tmp);
     }
   }
-  tryExport(doc, 'JPEG (Low quality)', exportArea, outPath);
-  return { preset: 'JPEG (Low quality)', size: getFileSize(outPath), warning: true };
+  if (!best) throw lastError || new Error('No usable JPEG preset.');
+  if (FileSystemApi.exists(path)) throw new Error('Already exists: ' + path);
+  const size = writeJpeg(doc, best.preset, area, path);
+  return { size, warning: size > maxBytes };
 }
 
 const doc = Document.current;
@@ -78,58 +85,62 @@ if (!doc) {
   txtDest.isFullWidth = true;
 
   const grpInfo = col.addGroup('Note');
-  grpInfo.addStaticText('info', 'Tries JPEG presets from best to lowest quality\nand picks the highest quality that fits the limit.');
+  grpInfo.addStaticText('', 'Uses the highest JPEG quality preset that fits the limit. If none fits, saves the smallest result with a warning.').isFullWidth = true;
 
   // runModal() throws ABORTED on Cancel; treat that as "not OK".
   let ok = false;
   try { ok = dlg.runModal().value === DialogResult.Ok.value; } catch (e) { ok = false; }
 
   if (ok) {
-    const rawVal   = parseFloat(txtSize.text) || 2;
-    const unitIdx  = cmbUnit.selectedIndex;
-    const maxBytes = bytesFromUnit(rawVal, unitIdx);
-    const scopeIdx = cmbScope.selectedIndex;
-    const destDir  = (txtDest.text || '').trim() || desktopPath;
-    const docTitle = (doc.title || 'export').replace(/\.[^.]+$/, '').replace(/[^a-z0-9_\-]/gi, '_');
-    const unitNames = ['KB', 'MB', 'GB'];
-
-    let exported = 0, errors = 0, warnings = [];
-
-    function doOne(exportArea, outPath, label) {
-      try {
-        const res = exportBestFit(doc, exportArea, maxBytes, outPath, destDir);
-        exported++;
-        if (res.warning) warnings.push(`${label}: lowest quality still exceeds limit (${Math.round(res.size/1024)} KB)`);
-      } catch(e) { errors++; }
-    }
-
-    if (scopeIdx === 0 || !hasArtboards) {
-      doOne(FileExportArea.createForWholeDocument(), `${destDir}/${docTitle}.jpg`, docTitle);
-    } else if (scopeIdx === 1) {
-      let idx = 0;
-      for (const ab of doc.artboards) {
-        const abName = (ab.description || `artboard_${idx+1}`).replace(/[^a-z0-9_\-]/gi, '_');
-        doOne(FileExportArea.createForArtboard(ab), `${destDir}/${docTitle}_${abName}.jpg`, abName);
-        idx++;
-      }
+    const rawVal   = Number(txtSize.text.trim().replace(',', '.'));
+    if (!Number.isFinite(rawVal) || rawVal <= 0) {
+      app.alert('Enter a positive file size.', 'Export with File Size Limit');
     } else {
-      let found = 0;
-      for (const node of doc.selection.nodes) {
-        const abInt = node.artboardInterface;
-        if (abInt && abInt.isArtboardEnabled) {
-          const abName = (abInt.description || `artboard_${found+1}`).replace(/[^a-z0-9_\-]/gi, '_');
-          doOne(FileExportArea.createForArtboard(abInt), `${destDir}/${docTitle}_${abName}.jpg`, abName);
-          found++;
-        }
-      }
-      if (found === 0)
-        app.alert('No artboards are selected.\nPlease select artboards and run the script again.', 'Export with File Size Limit');
-    }
+      const unitIdx  = cmbUnit.selectedIndex;
+      const maxBytes = bytesFromUnit(rawVal, unitIdx);
+      const scopeIdx = cmbScope.selectedIndex;
+      const destDir  = (txtDest.text || '').trim() || desktopPath;
+      const docTitle = (doc.title || 'export').replace(/\.[^.]+$/, '').replace(/[^a-z0-9_\-]/gi, '_');
+      const unitNames = ['KB', 'MB', 'GB'];
 
-    if (exported > 0 || errors > 0) {
-      let msg = `Export complete\n\nSuccessful: ${exported}  |  Failed: ${errors}\nMax size: ${rawVal} ${unitNames[unitIdx]}\nFolder: ${destDir}`;
-      if (warnings.length > 0) msg += '\n\nWarnings:\n' + warnings.join('\n');
-      app.alert(msg, 'Export with File Size Limit');
+      let exported = 0, errors = 0, warnings = [];
+
+      function doOne(exportArea, outPath, label) {
+        try {
+          const res = exportBestFit(doc, exportArea, maxBytes, outPath, destDir);
+          exported++;
+          if (res.warning) warnings.push(`${label}: smallest available output exceeds limit (${Math.round(res.size/1024)} KB)`);
+        } catch(e) { errors++; warnings.push(label + ": " + (e.message || e)); }
+      }
+
+      if (scopeIdx === 0 || !hasArtboards) {
+        doOne(FileExportArea.createForWholeDocument(), `${destDir}/${docTitle}.jpg`, docTitle);
+      } else if (scopeIdx === 1) {
+        let idx = 0;
+        for (const ab of doc.artboards) {
+          const abName = (ab.description || `artboard_${idx+1}`).replace(/[^a-z0-9_\-]/gi, '_');
+          doOne(FileExportArea.createForArtboard(ab), `${destDir}/${docTitle}_${abName}.jpg`, abName);
+          idx++;
+        }
+      } else {
+        let found = 0;
+        for (const node of doc.selection.nodes) {
+          const abInt = node.artboardInterface;
+          if (abInt && abInt.isArtboardEnabled) {
+            const abName = (abInt.description || `artboard_${found+1}`).replace(/[^a-z0-9_\-]/gi, '_');
+            doOne(FileExportArea.createForArtboard(abInt), `${destDir}/${docTitle}_${abName}.jpg`, abName);
+            found++;
+          }
+        }
+        if (found === 0)
+          app.alert('No artboards are selected.\nPlease select artboards and run the script again.', 'Export with File Size Limit');
+      }
+
+      if (exported > 0 || errors > 0) {
+        let msg = `Export complete\n\nSuccessful: ${exported}  |  Failed: ${errors}\nMax size: ${rawVal} ${unitNames[unitIdx]}\nFolder: ${destDir}`;
+        if (warnings.length > 0) msg += '\n\nWarnings:\n' + warnings.join('\n');
+        app.alert(msg, 'Export with File Size Limit');
+      }
     }
   }
 }

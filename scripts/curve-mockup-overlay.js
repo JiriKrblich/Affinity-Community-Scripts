@@ -1,7 +1,7 @@
 /**
  * name: Curve Mockup Overlay
  * description: Draw presentation-style fake anchor points and Bezier handles over the selected curve.
- * version: 1.3.0
+ * version: 1.3.1
  * author: JiriKrblich / Codex
  * changelog: 1.3.0 - fixed argument order in PolyCurveNodeDefinition.create
  *            (curve, brushFill, lineFill, lineStyle, transparencyFill),
@@ -280,10 +280,9 @@ function addPolyNode(builder, label, poly, brushFill, lineFill, lineStyle) {
 
 function deletePreview() {
     const doc = Document.current;
-    for (const node of previewNodes) {
-        try {
-            doc.executeCommand(DocumentCommand.createDeleteSelection(Selection.create(doc, node), false));
-        } catch (e) {}
+    if (previewNodes.length) {
+        const selection = Selection.create(doc, previewNodes);
+        doc.executeCommand(DocumentCommand.createDeleteSelection(selection, false));
     }
     previewNodes = [];
 }
@@ -347,18 +346,20 @@ function createOverlay(sourceNode, settings, basePolyCurve, insertionTarget) {
         stroke
     );
 
-    const cmd = builder.createCommand(true, NodeChildType.Main);
+    const cmd = builder.createCommand(false, NodeChildType.Main);
     doc.executeCommand(cmd);
     previewNodes = cmd.newNodes || [];
+    if (!previewNodes.length) throw new Error('No overlay geometry was created.');
     return geom;
 }
 
 function run() {
     const doc = Document.current;
+    if (!doc) { showMessage('Curve Mockup Overlay', 'Open a document first.'); return; }
     const sel = doc.selection;
 
-    if (!sel || sel.length === 0) {
-        showMessage('Curve Mockup Overlay', 'No object selected. Please select one curve or shape first.');
+    if (!sel || sel.length !== 1) {
+        showMessage('Curve Mockup Overlay', 'Select exactly one curve or shape.');
         return;
     }
 
