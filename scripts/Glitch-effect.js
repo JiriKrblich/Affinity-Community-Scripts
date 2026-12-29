@@ -1,6 +1,6 @@
 /**
-name: Glitch effect 3.0.1
-version: 1.2.1
+name: Glitch effect
+version: 1.3.2
 description: Create a glitch effect on a vector object.
 author: Nic Kraneis
 */

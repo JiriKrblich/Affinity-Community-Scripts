@@ -1,3 +1,4 @@
+// version: 1.0.1
 "use strict";
 
 /*
@@ -136,8 +137,8 @@ function addClosed(builder, points, brushFill, lineFill, width) {
   const nodeDef = PolyCurveNodeDefinition.create(
     makeClosedPolyCurve(points),
     brushFill,
-    lineStyle(width == null ? 1 : width),
     lineFill || black,
+    lineStyle(width == null ? 1 : width),
     transparent,
   );
 
@@ -148,8 +149,8 @@ function addOpen(builder, points, lineFill, width) {
   const nodeDef = PolyCurveNodeDefinition.create(
     makeOpenPolyCurve(points),
     noFill(),
-    lineStyle(width == null ? 1 : width),
     lineFill || black,
+    lineStyle(width == null ? 1 : width),
     transparent,
   );
 

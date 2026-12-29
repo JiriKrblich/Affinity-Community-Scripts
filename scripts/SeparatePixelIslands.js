@@ -1,7 +1,7 @@
 /**
- * name: Separate Pixel Islands Pro (No Container)
+ * name: Separate Pixel Islands
  * description: Automatically detects isolated connected stroke/pixel components (islands) in a pixel or raster layer and separates each asset into its own neatly cropped layer directly on the canvas without creating a container group.
- * version: 1.2.0
+ * version: 1.2.1
  * author: Antigravity
  * website: https://minicg.com
  */

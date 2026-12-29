@@ -1,7 +1,7 @@
 /**
  * name: Blob Generator
  * description: Generates an organic blob shape, centered on your selection.
- * version: 1.0.0
+ * version: 1.0.1
  * author: hellsfaun
  */
 
@@ -200,7 +200,7 @@ const lineFill = FillDescriptor.createNone();
 const lineStyle = LineStyleDescriptor.createDefault();
 const transparencyFill = FillDescriptor.createNone();
 
-const initialNodeDef = PolyCurveNodeDefinition.create(initialPolyCurve, brushFill, lineStyle, lineFill, transparencyFill);
+const initialNodeDef = PolyCurveNodeDefinition.create(initialPolyCurve, brushFill, lineFill, lineStyle, transparencyFill);
 initialNodeDef.userDescription = "Blob";
 
 const addBuilder = AddChildNodesCommandBuilder.create();

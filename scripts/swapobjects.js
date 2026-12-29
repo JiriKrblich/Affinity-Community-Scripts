@@ -1,7 +1,7 @@
 /**
- * name: Replace Objects with Object v3ec
+ * name: Replace Objects with Object (Universal)
  * description: Replaces target objects with a selected Key Object template. Universal support for Vector (Shapes & Curves), Raster (Pixel & Image layers), Groups, and Child/Parent hierarchies. Zero-shear composite transform matrix preserves exact rotation and intrinsic dimensions.
- * version: 3.2.2
+ * version: 4.0.1
  * author: WaveF (Enhanced with Universal Vector, Group, Hierarchy & Zero-Shear Raster Support)
  * website: https://minicg.com
 */

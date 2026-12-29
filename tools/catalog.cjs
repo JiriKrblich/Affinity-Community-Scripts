@@ -7,7 +7,6 @@ const repo = 'JiriKrblich/Affinity-Community-Scripts';
 const raw = 'https://raw.githubusercontent.com/' + repo + '/main/scripts/';
 // Only these exact, already broken revisions can be skipped.
 const excluded = new Map([
-  ['hangingcharsandprepositions', '049da7f7be03b77b9518d5b0d931a6b271a97d95e5591593e12b257e50554f75'],
   ['betterfilltext', '40297bee01b769385d1299104b5a1be07a8fee7d3f8127b39e437de269f36ac1'],
 ]);
 

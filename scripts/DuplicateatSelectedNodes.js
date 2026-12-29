@@ -1,7 +1,7 @@
 /**
  * Name: Duplicate at Selected Nodes
  * Description: Duplicates the front/top selected object at every selected on-curve node on the other selected curve objects.
- * Version: 1.0.0
+ * Version: 1.0.1
  * Author: Dimas Nirwan
  */
 
@@ -178,8 +178,8 @@ function duplicateFirstSubCurveAtRemainingSubCurveAnchors(doc, node) {
       PolyCurveNodeDefinition.create(
         polyCurve,
         node.brushFillDescriptor,
-        node.lineStyleDescriptor,
         node.penFillDescriptor,
+        node.lineStyleDescriptor,
         node.transparencyFillDescriptor,
       ),
     );

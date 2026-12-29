@@ -1,5 +1,6 @@
+// version: 4.0.1
 /**
- * name: Pucker & Bloat v3j
+ * name: Pucker & Bloat
  */
 
 'use strict';
@@ -42,8 +43,8 @@
 //   * Stroke Fill & Style: node.lineStyleInterface.penFillDescriptor & lineStyleDescriptor
 //   * Transparency: node.transparencyInterface.fillDescriptor
 //   * Fallback resolution: Result 1 -> Source 1 -> Container Group
-// - Direct In-Container Placement (InsertionMode.Inside):
-//   Inserts Result layers directly inside the container group with InsertionMode.Inside,
+// - Direct In-Container Placement (InsertionMode.Inside_AtBack):
+//   Inserts Result layers directly inside the container group with InsertionMode.Inside_AtBack,
 //   keeping the container hierarchy pristine.
 // - Multi-Effect Pipeline:
 //   Stack multiple procedural effects (Pucker & Bloat, Zig Zag, Roughen, Twist)
@@ -204,11 +205,7 @@ function isDescendantOf(node, parent) {
 }
 
 function showAlert(message) {
-  try {
-    const d = Dialog.create(SCRIPT_TITLE);
-    d.addLabel(message);
-    d.show();
-  } catch (e) {}
+  require('/application').app.alert(message, SCRIPT_TITLE);
 }
 
 // =============================================================================
@@ -1194,7 +1191,7 @@ function addDefinitionsInsideGroup(targetGroup, definitions) {
 
   const builder = AddChildNodesCommandBuilder.create();
   builder.setInsertionTarget(targetGroup);
-  builder.setInsertionMode(InsertionMode.Inside);
+  builder.setInsertionMode(InsertionMode.Inside_AtBack);
   for (const def of definitions) {
     builder.addPolyCurveNode(def);
   }
@@ -1283,7 +1280,7 @@ function showDialog(title, initialParams, stackInfo, onPreview) {
   const col = dlg.addColumn();
   const grp = col.addGroup('Pucker & Bloat Options');
 
-  const amountEd = grp.addUnitValueEditor('Amount', UnitType.Percent, UnitType.Percent, initialParams.amount, -200, 200);
+  const amountEd = grp.addUnitValueEditor('Amount', UnitType.Percentage, UnitType.Percentage, initialParams.amount, -200, 200);
   amountEd.precision = 0;
   amountEd.showPopupSlider = true;
 

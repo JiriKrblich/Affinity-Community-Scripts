@@ -1,6 +1,6 @@
 /**
  * Concentric Transform Objects
- * version: 1.0
+ * version: 1.0.1
  * description: Progressively transforms the selected objects outward from a chosen centre, with a live preview that Cancel restores.
  */
 'use strict';
@@ -230,7 +230,7 @@ function buildDialog(state) {
     // clearly separated sections instead of one long stack. Centre is the first
     // block of the column, so a rule there would only draw a line under the title.
     amountGroup.enableSeparator = true;
-    const strength = amountGroup.addUnitValueEditor('Strength %', UnitType.Percent, UnitType.Percent, state.strength, 0, STRENGTH_MAX);
+    const strength = amountGroup.addUnitValueEditor('Strength %', UnitType.Percentage, UnitType.Percentage, state.strength, 0, STRENGTH_MAX);
     strength.precision = 1; strength.showPopupSlider = true;
     const curve = amountGroup.addButtonSet('Progression', ['Linear', 'Gamma', 'Smoothstep', 'Ease out'], state.curve);
     const gamma = amountGroup.addUnitValueEditor('Gamma', UnitType.Number, UnitType.Number, state.gamma, 0.1, 5);

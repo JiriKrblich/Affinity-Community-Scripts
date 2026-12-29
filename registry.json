@@ -1,6 +1,6 @@
 {
   "repository": "Affinity Community Scripts",
-  "last_updated": "2026-12-25",
+  "last_updated": "2026-12-29",
   "scripts": [
     {
       "id": "markdown_import_to_text_frame",
@@ -87,7 +87,7 @@
       "name": "Zig Zag Effect",
       "description": "This script transforms a selected shape or line into a zig zag pattern. Simply select a shape or path, run the script, and it will automatically apply a zig zag effect to it.",
       "author": "BlackMortimer-13",
-      "version": "4.0",
+      "version": "4.0.1",
       "category": "Effect",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/ZigZag.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/zigzageffect.js"
@@ -118,7 +118,7 @@
       "name": "Hanging chars and prepositions",
       "description": "Replaces spaces after lone single characters or prepositions with non-breaking spaces (for slavic languages). Based on initial script by JiriKrblich",
       "author": "nodeus",
-      "version": "1.0",
+      "version": "1.0.1",
       "category": "Text",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/hangingcharsandprepositions.js"
     },
@@ -137,7 +137,7 @@
       "description": "Adjustable halftone dithering effect with 12 dithering algorithms.",
       "author": "bitmancer",
       "contributors":"Erhard.otto",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "category": "Effect",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/dithering.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/dithering.js"
@@ -157,7 +157,7 @@
       "name": "Pucker & Bloat",
       "description": "Applies a Pucker & Bloat effect to the selected object(s), pulling anchor points inward (Pucker) or outward (Bloat) to distort",
       "author": "BlackMortimer-13",
-      "version": "4.0",
+      "version": "4.0.1",
       "category": "Effect",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/Pucker&Bloat.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/PuckerBloatEffect.js"
@@ -188,7 +188,7 @@
       "name": "Directional Blur Shadow",
       "description": "Directional Blur Shadow creates a directional shadow of an object that progressively blurs, fades and tapers as it moves away from the object.",
       "author": "rbonelli",
-      "version": "1.2.0",
+      "version": "1.4.2",
       "category": "Effect",
       "contributors": "Erhard.otto",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/directionblur.jpg",
@@ -243,7 +243,7 @@
       "name": "ReplaceObjectwithObject",
       "description": "The script replaces all selected objects with duplicates of the key object (select 2 objects then press Option on Mac or Alt on Windows on the object you want to become the key object), while preserving position and rotation, with optional size matching.",
       "author": "BlackMortimer-13",
-      "version": "3.0.0",
+      "version": "3.0.1",
       "category": "Object",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/ReplaceObjectsWithObject.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/replaceobjectswithobject.js"
@@ -270,12 +270,12 @@
     },
     {
       "id": "swap-objects",
-      "name": "Swap Objects",
-      "description": "The script swaps selected objects based on a custom mapping, with optional orientation and dimension swapping. Select at least 2 objects, choose how they should swap in the dialog, then use Preview or Apply.",
-      "author": "BlackMortimer-13",
-      "version": "4.0.0",
+      "name": "Replace Objects with Object (Universal)",
+      "description": "Replace selected objects with copies of a key object while preserving target transforms. Supports shapes, curves, images, pixel layers and groups.",
+      "author": "WaveF",
+      "contributors": "BlackMortimer-13",
+      "version": "4.0.1",
       "category": "Object",
-      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/SwapObjects.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/swapobjects.js"
     },
     {
@@ -313,7 +313,7 @@
       "description": "Create a glitch effect on a vector object.",
       "author": "Nic Kraneis",
       "contributors":"Erhard.otto",
-      "version": "1.3.1",
+      "version": "1.3.2",
       "category": "Effect",
       "url": "parzival-design.com",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/glitch.jpg",
@@ -336,7 +336,7 @@
       "name": "Cropmarks",
       "description": "Places cutting marks 2 mm away from the Trimbox in the same color as the registration marks",
       "author": "Wolfgang Wiesen",
-      "version": "4.0.0",
+      "version": "4.0.1",
       "category": "Print",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/cropmarks.js"
     },
@@ -376,7 +376,7 @@
       "name": "Extrude Tool",
       "description": "This script generates a 3D-like extrusion effect by connecting selected vector shapes. Once executed, the tool automatically calculates, subdivides, and renders the connecting geometry, organizing the resulting faces while preserving your original shapes as caps",
       "author": "BlackMortimer-13",
-      "version": "6.0.0",
+      "version": "6.0.1",
       "category": "Object",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/Extrude.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/extrudetool.js"
@@ -407,7 +407,7 @@
       "name": "3D fun",
       "description": "Creates faux 3D objects",
       "author": " S1m0nP1",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "category": "Object",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/fun3D.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/3Dfun.js"
@@ -426,7 +426,7 @@
       "name": "Twist Effect",
       "description": "This script applies a progressive polar rotation (twist) to selected curves, shapes, or groups, mimicking Adobe Illustrator's twist effect. Select your vector elements first; the script subdivides Bezier curves, twists points radially based on distance from the center, and reconstructs the path.",
       "author": "BlackMortimer-13",
-      "version": "4.0.0",
+      "version": "4.0.1",
       "category": "Effect",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/Twist.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/twist-effect.js"
@@ -485,7 +485,7 @@
       "name": "Professional Chart Generator - CSV Import",
       "description": "Generates pie charts and bar charts from an imported CSV file",
       "author": "Ouriel MAKAYA",
-      "version": "4.0.0",
+      "version": "4.0.1",
       "category": "Object",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/ProfessionalChartGenerator.js"
     },
@@ -494,7 +494,7 @@
       "name": "Affinity Logo Grid",
       "description": "Creates editable orthogonal, angled, tangent, circular, node, and Bezier handle construction guides from selected logo/SVG vectors.",
       "author": "Yore-Des",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "category": "Object",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/aff.logo.js"
     },
@@ -504,16 +504,16 @@
       "description": "Replicate the Block Shadow functionality from CorelDRAW by generating a solid, 2D vector extrusion from a source object. Unlike a drop shadow, this must result in a flat vector path capable of being sent to a plotter or vinyl cutter.",
       "author": "jn-373",
       "contributors": "Erhard.otto",
-      "version": "1.5.0",
+      "version": "1.5.1",
       "category": "Object",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/block-shadow-tool.js"
     },
     {
       "id": "scatter",
-      "name": "Vector Block Shadow Tool",
+      "name": "Scatter",
       "description": "Scatters selected objects with adjustable parameters. Select a single group to scatter its children.",
       "author": "Claude via Matt I.",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "category": "Object",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/scatter.js"
     },
@@ -573,7 +573,7 @@
       "name": "Duplicate at Selected Nodes",
       "description": "Duplicates the front/top selected object at every selected on-curve node on the other selected curve objects.",
       "author": "Dimas Nirwan",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "category": "Object",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/DuplicateatSelectedNodes.js"
     },
@@ -657,7 +657,7 @@
       "description": "Slice a selected object into a precise pie or grid pieces",
       "author": "hellsfaun",
       "contributors":"Erhard.otto",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "category": "Object",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/pizzacutter.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/pizzacutter.js"
@@ -748,7 +748,7 @@
       "name": "Quick Mirror",
       "description": "Mirrors the selected layer to the left, right, top, or bottom with an adjustable gap.",
       "author": "hellsfaun",
-      "version": "1.1.0",
+      "version": "1.1.2",
       "category": "Object",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/quick-mirror.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/quick-mirror.js"
@@ -788,7 +788,7 @@
       "name": "Join Paths",
       "description": "Joins selected open paths within specified radius. Make one path from multiple open paths",
       "author": "EricP",
-      "version": "2.0.0",
+      "version": "2.0.1",
       "category": "Path",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/joinpaths.jpg",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/joinpaths.js"
@@ -799,7 +799,7 @@
       "description": "Multi-stage Illustrator-style warp engine with origin, direction, advanced falloff, custom profiles, live preview, and JSON presets.",
       "author": "tzvi20",
       "contributors":"Erhard.otto",
-      "version": "3.1.1",
+      "version": "3.1.2",
       "category": "Object",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/EnvelopeWarpStudio.js"
     },
@@ -880,7 +880,7 @@
       "name": "Equation Editor",
       "description": "LaTeX equation editor for Affinity Publisher 2. Type a formula and click OK to place a crisp scalable vector equation on canvas. Select and re-run to edit in-place. Uses a local MathJax server (localhost:3737) with automatic cloud fallback.",
       "author": "nkarkare",
-      "version": "5.0",
+      "version": "5.0.1",
       "category": "Generator",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/equation_editor.js"
     },
@@ -951,7 +951,7 @@
       "name": "Chart Builder",
       "description": "Build bar, column, and pie diagrams based on the data in the text object directly in affinity.",
       "author": "nodeus",
-      "version": "1.3.1",
+      "version": "1.3.2",
       "category": "Object",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/chartbuilder.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/chartbuilder.js"
@@ -1094,7 +1094,7 @@
       "name": "Dimension Annotator",
       "description": "Adds real world measurements to your selected objects, like the dimension lines on an architect's drawing. Choose Box mode for quick width and height, or Per edge mode to measure every straight edge of a shape. Enter a drawing scale like 1:50 and get labelled dimension lines, neatly grouped per object in the Layers panel.",
       "author": "Cyoung",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "category": "Object",
       "url": "https://instagram.com/temusoundbar",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/DimensionAnnotator.gif",
@@ -1117,7 +1117,7 @@
       "name": "Scale With Text",
       "description": "Scales a selection to a target width/height — and actually scales Frame Text with it. Affinity's Transform panel can't do this: typing a width into a group resizes each frame-text box but leaves the type at its original point size, because Frame Text is a layout container rather than geometry. Dragging the corner handle only helps for Artistic Text. This script closes that gap. Select anything, type a target size, pick an anchor, and everything scales proportionally — shapes, images, curves, nested groups, artistic text, and frame type.",
       "author": "olliollio",
-      "version": "1.1.0",
+      "version": "1.1.2",
       "category": "Text",
       "email": "ollio@ollio.de",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/ScaleWithText.webp",
@@ -1128,7 +1128,7 @@
       "name": "Blob Generator",
       "description": "Generates an organic blob shape, centered on your selection.",
       "author": "hellsfaun",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "category": "Object",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/blobgenerator.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/blobgenerator.js"
@@ -1180,7 +1180,7 @@
       "author": "spetoijmm",
       "email": "sohcial.design@outlook.com",
       "url": "sohcialdesign.com",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "category": "Object",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/AutoDimensionPro.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/AutoDimensionPro.js"
@@ -1235,7 +1235,7 @@
       "description": "Hide all effect layers to solve the problem of unsmooth images caused by too many effects",
       "author": "wcpone",
       "email": "2371659595@qq.com",
-      "version": "0.2.0",
+      "version": "0.2.2",
       "category": "Object",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/Oneclickhideandadjustfiltereffects.png",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/Oneclickhideandadjustfiltereffects.js"
@@ -1299,7 +1299,7 @@
       "name": "Roughen Effect",
       "description": "Converts procedural effects into normal editable vector shapes. It takes the generated result out of the effect group, preserves any of your own objects inside it, and removes the hidden source layers and wrapper group. In short: it is the bake/expand command for these effects.",
       "author": "BlackMortimer-13",
-      "version": "4.0.0",
+      "version": "4.0.1",
       "category": "Object",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/Rougheneffect.jpg",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/Rougheneffect.js"
@@ -1329,7 +1329,7 @@
       "name": "Procedural Transform",
       "description": "Applies a gradual transformation across multiple objects. For example, objects can progressively become larger, narrower, taller, or more rotated. It includes curve controls, so the transformation can be linear, smooth, accelerated, wave-like, or concentrated around a middle point.",
       "author": "BlackMortimer-13",
-      "version": "2.0.0",
+      "version": "2.2.1",
       "category": "Object",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/ProceduralTransform.jpg",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/ProceduralTransform.js"
@@ -1503,7 +1503,7 @@
       "name": "Separate Pixel Islands",
       "description": "Automatically detects isolated connected components (islands) in a pixel or raster layer and separates each asset into its own neatly cropped layer directly on canvas.",
       "author": "BlackMortimer-13",
-      "version": "1.0.0",
+      "version": "1.2.1",
       "category": "Object",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/SeparatePixelIslands.jpg",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/SeparatePixelIslands.js"
@@ -1673,7 +1673,7 @@
       "description": "Progressively changes selected objects according to their distance from a chosen centre. Supports size, rotation, skew, radial offset, transparency, saturation, hue, and stroke width, with configurable strength, progression curves, and inverted falloff. Includes a live preview; Cancel restores the appearance, while preview steps remain in the undo history.",
       "author": "zaum",
       "url": "https://github.com/zaum",
-      "version": "1.0",
+      "version": "1.0.1",
       "category": "Object",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/concentric-transform-objects.jpg",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/concentric-transform-objects.js"

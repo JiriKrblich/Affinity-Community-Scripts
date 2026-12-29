@@ -1,3 +1,4 @@
+// version: 4.0.1
 const { Document } = require("/document");
 const {
   DocumentCommand,
@@ -81,7 +82,7 @@ const lineDefs = [
 const groupDef = ContainerNodeDefinition.create("Cropmarks");
 const groupBuilder = AddChildNodesCommandBuilder.create();
 groupBuilder.setInsertionTarget(spread);
-groupBuilder.setInsertionMode(InsertionMode.InsertAtEnd);
+groupBuilder.setInsertionMode(InsertionMode.Inside_AtBack);
 groupBuilder.addContainerNode(groupDef);
 const groupCmd = groupBuilder.createCommand(false);
 doc.executeCommand(groupCmd);
@@ -90,10 +91,10 @@ const groupNode = groupCmd.newNodes[0];
 // Schritt 2: Schneidmarken in die Gruppe einfügen (separater Builder!)
 const linesBuilder = AddChildNodesCommandBuilder.create();
 linesBuilder.setInsertionTarget(groupNode);
-linesBuilder.setInsertionMode(InsertionMode.InsertAtEnd);
+linesBuilder.setInsertionMode(InsertionMode.Inside_AtBack);
 for (const curve of lineDefs) {
   linesBuilder.addPolyCurveNode(
-    PolyCurveNodeDefinition.create(curve, none, lsd, stroke, none),
+    PolyCurveNodeDefinition.create(curve, none, stroke, lsd, none),
   );
 }
 const linesCmd = linesBuilder.createCommand(true);

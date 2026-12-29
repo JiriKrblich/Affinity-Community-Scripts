@@ -1,7 +1,7 @@
 /**
- * name: scale_with_text_1.0
+ * name: Scale With Text
  * description: Scales a selection to a target width or height about a 3x3 anchor, including Frame Text, which Affinity's Transform panel leaves unscaled.
- * version: 1.1.1
+ * version: 1.1.2
  * author: olliollio
  */
 

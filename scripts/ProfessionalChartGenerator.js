@@ -1,3 +1,4 @@
+// version: 4.0.1
 "use strict";
 
 const { app } = require("/application");
@@ -11,7 +12,7 @@ const { Shape, ShapeType } = require("/shapes");
 const { Rectangle } = require("/geometry");
 const { BlendMode } = require("affinity:common");
 const { AddChildNodesCommandBuilder, NodeChildType } = require("/commands");
-const { FileSystemApi } = require("affinity:fs");
+const { File } = require("/fs");
 
 // ============================================================
 // PROFESSIONAL COLOR PALETTES
@@ -171,33 +172,18 @@ function addRect(builder, x, y, w, h, fillRgba) {
 }
 
 function addLine(builder, x1, y1, x2, y2, strokeRgba, strokeWidth = 1) {
-  // Creating a line via a thin rectangle
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const length = Math.hypot(dx, dy);
-
-  if (length < 0.1) return;
-
-  const angle = Math.atan2(dy, dx);
-  const centerX = (x1 + x2) / 2;
-  const centerY = (y1 + y2) / 2;
-
-  // For horizontal/vertical axes, simplify
-  if (Math.abs(angle) < 0.01) {
-    addRect(builder, x1, y1 - strokeWidth / 2, length, strokeWidth, strokeRgba);
-  } else if (Math.abs(angle - Math.PI / 2) < 0.01) {
-    addRect(builder, x1 - strokeWidth / 2, y1, strokeWidth, length, strokeRgba);
-  } else {
-    // Approximation for diagonal lines
-    addRect(
-      builder,
-      centerX - length / 2,
-      centerY - strokeWidth / 2,
-      length,
-      strokeWidth,
-      strokeRgba,
-    );
-  }
+  if (Math.hypot(x2 - x1, y2 - y1) < 0.1) return;
+  const { Curve, PolyCurve } = require("/geometry");
+  const { PolyCurveNodeDefinition } = require("/nodes");
+  const { LineStyleDescriptor } = require("/linestyle");
+  const path = PolyCurve.create();
+  path.addCurve(Curve.createLineXY(x1, y1, x2, y2));
+  builder.addNode(PolyCurveNodeDefinition.create(
+    path,
+    FillDescriptor.createNone(),
+    mkFill(strokeRgba),
+    LineStyleDescriptor.createDefault(strokeWidth),
+  ));
 }
 
 // ============================================================
@@ -504,7 +490,7 @@ function generateLineChart(builder, data, labels, config) {
 
   // Points and lines
   const points = [];
-  const xStep = chartWidth / (data.length - 1);
+  const xStep = chartWidth / Math.max(1, data.length - 1);
 
   for (let i = 0; i < data.length; i++) {
     const x = axisX + i * xStep;
@@ -675,51 +661,14 @@ function generateLegend(builder, items, config) {
 // ============================================================
 
 function importCSVFile() {
-  return new Promise((resolve, reject) => {
-    // Using Affinity's file API
-    const dialog = Dialog.create("Import CSV File");
-    dialog.initialWidth = 450;
-
-    const col = dialog.addColumn();
-    const grpFile = col.addGroup("File Selection");
-    const lblFile = grpFile.addStaticText("", "No file selected");
-    const btnBrowse = grpFile.addButtonSet("", ["Browse..."], 0);
-
-    const grpPreview = col.addGroup("Data Preview");
-    const txtPreview = grpPreview.addStaticText("", "");
-    txtPreview.isFullWidth = true;
-
-    let selectedPath = null;
-
-    btnBrowse.doClick = () => {
-      // In Affinity, file opening is asynchronous
-      // Simulation for the example
-      const path = FileSystemApi.getOpenFileName(
-        "CSV Files|*.csv|All Files|*.*",
-      );
-      if (path) {
-        selectedPath = path;
-        lblFile.text = path.split("/").pop();
-
-        // Reading the file
-        const content = FileSystemApi.readAllText(path);
-        if (content) {
-          const lines = content.split(/\r?\n/);
-          const preview = lines.slice(0, 5).join("\n");
-          txtPreview.text = preview + (lines.length > 5 ? "\n..." : "");
-        }
-      }
-    };
-
-    const result = dialog.runModal();
-    if (result.value !== DialogResult.Ok.value || !selectedPath) {
-      resolve(null);
-      return;
-    }
-
-    const content = FileSystemApi.readAllText(selectedPath);
-    resolve(content);
-  });
+  const path = app.chooseFile();
+  if (!path) return null;
+  try {
+    return File.readAll(String(path)).toString().replace(/^\uFEFF/, "");
+  } catch (error) {
+    if (!String(error).includes("PERMISSION_DENIED")) throw error;
+    throw new Error("Affinity cannot read this CSV. Select a copy on your Desktop.");
+  }
 }
 
 // ============================================================
@@ -811,23 +760,24 @@ function showAdvancedConfigDialog(csvData) {
   const sizeGroup = tabs.addGroup("📐 Dimensions");
   const widthCtrl = sizeGroup.addUnitValueEditor(
     "Width (px)",
-    "",
-    "",
+    UnitType.Number,
+    UnitType.Number,
     800,
     400,
     2000,
   );
   const heightCtrl = sizeGroup.addUnitValueEditor(
     "Height (px)",
-    "",
-    "",
+    UnitType.Number,
+    UnitType.Number,
     600,
     400,
     2000,
   );
 
   // === Axes Tab (for bar/line) ===
-  const axisGroup = tabs.addGroup("📏 Axes and Grid");
+  const options = dlg.addColumn();
+  const axisGroup = options.addGroup("📏 Axes and Grid");
   const showGridCtrl = axisGroup.addCheckBox("Show Grid", true);
   const showAxisCtrl = axisGroup.addCheckBox("Show Axes", true);
   const axisColorCtrl = axisGroup.addComboBox("Axes Color", [
@@ -837,7 +787,7 @@ function showAdvancedConfigDialog(csvData) {
   ]);
 
   // === Legend Tab ===
-  const legendGroup = tabs.addGroup("📌 Legend");
+  const legendGroup = options.addGroup("📌 Legend");
   const showLegendCtrl = legendGroup.addCheckBox("Show Legend", true);
   const legendPositionCtrl = legendGroup.addComboBox("Position", [
     "Right",
@@ -854,38 +804,38 @@ function showAdvancedConfigDialog(csvData) {
   ]);
 
   // === Advanced Pie Tab ===
-  const pieGroup = tabs.addGroup("🍩 Pie Options");
+  const pieGroup = options.addGroup("🍩 Pie Options");
   const radiusCtrl = pieGroup.addUnitValueEditor(
     "Radius (%)",
-    "",
-    "",
+    UnitType.Number,
+    UnitType.Number,
     70,
     30,
     95,
   );
   const doughnutHoleCtrl = pieGroup.addUnitValueEditor(
     "Inner Hole (%)",
-    "",
-    "",
+    UnitType.Number,
+    UnitType.Number,
     40,
     0,
     80,
   );
   const startAngleCtrl = pieGroup.addUnitValueEditor(
     "Start Angle (°)",
-    "",
-    "",
+    UnitType.Number,
+    UnitType.Number,
     -90,
     -360,
     360,
   );
 
   // === Advanced Bars Tab ===
-  const barGroup = tabs.addGroup("📊 Bar Options");
+  const barGroup = options.addGroup("📊 Bar Options");
   const barWidthRatioCtrl = barGroup.addUnitValueEditor(
     "Bar Width (%)",
-    "",
-    "",
+    UnitType.Number,
+    UnitType.Number,
     70,
     30,
     90,
@@ -912,7 +862,7 @@ function showAdvancedConfigDialog(csvData) {
   const selectedPalette =
     COLOR_PALETTES[paletteNames[paletteCtrl.selectedIndex]];
   let paletteColors = [...selectedPalette.colors];
-  if (reverseColorsCtrl.checked) paletteColors.reverse();
+  if (reverseColorsCtrl.value) paletteColors.reverse();
 
   // Chart type
   const chartTypeId =
@@ -924,7 +874,7 @@ function showAdvancedConfigDialog(csvData) {
     Black: { r: 30, g: 30, b: 30, alpha: 255 },
     Blue: { r: 18, g: 48, b: 136, alpha: 255 },
   };
-  const axisColor = axisColors[axisColorCtrl.text] || axisColors["Gray"];
+  const axisColor = Object.values(axisColors)[axisColorCtrl.selectedIndex] || axisColors.Gray;
 
   // Legend position
   const legendPositions = { Right: "right", Left: "left", Bottom: "bottom" };
@@ -944,25 +894,25 @@ function showAdvancedConfigDialog(csvData) {
     palette: paletteColors,
     width: Math.round(widthCtrl.value),
     height: Math.round(heightCtrl.value),
-    backgroundColor: bgColorCtrl.checked
+    backgroundColor: bgColorCtrl.value
       ? { r: 255, g: 255, b: 255, alpha: 255 }
       : null,
-    showGrid: showGridCtrl.checked,
-    showAxes: showAxisCtrl.checked,
+    showGrid: showGridCtrl.value,
+    showAxes: showAxisCtrl.value,
     axisColor: axisColor,
     axisWidth: 1,
     gridColor: { r: 220, g: 220, b: 220, alpha: 255 },
     gridWidth: 0.5,
-    showLegend: showLegendCtrl.checked,
-    legendPosition: legendPositions[legendPositionCtrl.text] || "right",
+    showLegend: showLegendCtrl.value,
+    legendPosition: Object.values(legendPositions)[legendPositionCtrl.selectedIndex] || "right",
     legendY: 80,
     legendItemHeight: 25,
-    showValues: valueFormats[valueFormatCtrl.text],
+    showValues: Object.values(valueFormats)[valueFormatCtrl.selectedIndex],
     radius: radiusCtrl.value,
     doughnutHole: doughnutHoleCtrl.value,
     startAngle: startAngleCtrl.value,
     barWidthRatio: barWidthRatioCtrl.value / 100,
-    showValuesOnBars: showValuesOnBarsCtrl.checked,
+    showValuesOnBars: showValuesOnBarsCtrl.value,
     showPoints: true,
     pointSize: 6,
     lineWidth: 2,
@@ -980,6 +930,7 @@ function generateChart(config) {
   if (!doc) return false;
 
   const builder = AddChildNodesCommandBuilder.create();
+  builder.setInsertionTarget(doc.currentSpread);
 
   // Background
   if (config.backgroundColor) {
@@ -1057,14 +1008,11 @@ function generateChart(config) {
 // MAIN FUNCTION
 // ============================================================
 
-async function main() {
+function main() {
   try {
     // Step 1: Import CSV file
-    const csvContent = await importCSVFile();
-    if (!csvContent) {
-      app.alert("No CSV file selected.");
-      return;
-    }
+    const csvContent = importCSVFile();
+    if (csvContent === null) return;
 
     // Step 2: Parse CSV
     const csvData = parseCSV(csvContent);

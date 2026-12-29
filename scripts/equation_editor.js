@@ -1,3 +1,4 @@
+// version: 5.0.1
 /**
  * name: Equation Editor
  * category: Tools
@@ -817,8 +818,8 @@
   const pcDef = PolyCurveNodeDefinition.create(
     polyCurve,
     brushFill,
-    lsd,
     noFill,
+    lsd,
     noFill,
   );
   // Tag stores both formula AND size so re-edits are fully lossless

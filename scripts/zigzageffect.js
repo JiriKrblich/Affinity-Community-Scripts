@@ -1,5 +1,6 @@
+// version: 4.0.1
 /**
- * name: Zig Zag Effect v3j
+ * name: Zig Zag Effect
  */
 
 'use strict';
@@ -45,8 +46,8 @@
 //   * Stroke Fill & Style: node.lineStyleInterface.penFillDescriptor & lineStyleDescriptor
 //   * Transparency: node.transparencyInterface.fillDescriptor
 //   * Fallback resolution: Result 1 -> Source 1 -> Container Group
-// - Direct In-Container Placement (InsertionMode.Inside):
-//   Inserts Result layers directly inside the container group with InsertionMode.Inside,
+// - Direct In-Container Placement (InsertionMode.Inside_AtBack):
+//   Inserts Result layers directly inside the container group with InsertionMode.Inside_AtBack,
 //   keeping the container hierarchy pristine.
 // - Multi-Effect Pipeline:
 //   Stack multiple procedural effects (Zig Zag, Roughen, Twist, Pucker & Bloat)
@@ -207,11 +208,7 @@ function isDescendantOf(node, parent) {
 }
 
 function showAlert(message) {
-  try {
-    const d = Dialog.create(SCRIPT_TITLE);
-    d.addLabel(message);
-    d.show();
-  } catch (e) {}
+  require('/application').app.alert(message, SCRIPT_TITLE);
 }
 
 // =============================================================================
@@ -1228,7 +1225,7 @@ function addDefinitionsInsideGroup(targetGroup, definitions) {
 
   const builder = AddChildNodesCommandBuilder.create();
   builder.setInsertionTarget(targetGroup);
-  builder.setInsertionMode(InsertionMode.Inside);
+  builder.setInsertionMode(InsertionMode.Inside_AtBack);
   for (const def of definitions) {
     builder.addPolyCurveNode(def);
   }

@@ -1,7 +1,7 @@
 /**
  * name: Quick Mirror
  * description: Mirrors the selected layer to the left, right, top, or bottom with an adjustable gap.
- * version: 1.1.1
+ * version: 1.1.2
  * author: hellsfaun
  */
 

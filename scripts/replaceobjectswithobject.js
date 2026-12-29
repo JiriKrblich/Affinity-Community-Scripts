@@ -1,5 +1,6 @@
+// version: 3.0.1
 /**
- * name: Replace Objects with Object v3ea
+ * name: Replace Objects with Object
  */
 'use strict';
 
@@ -822,8 +823,8 @@ function renderLivePreview(doc, keyNode, targets, ignoreSize, adoptFill, adoptSt
         const def = PolyCurveNodeDefinition.create(
           pc,
           brushFill,
-          lineStyle,
           lineFill,
+          lineStyle,
           s.transparencyFill || FillDescriptor.createNone()
         );
         addBuilder.addNode(def);

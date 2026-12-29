@@ -1,7 +1,7 @@
 /**
- * name: Logo Construction Grid Generator
+ * name: Affinity Logo Grid
  * description: Creates editable orthogonal, angled, tangent, circular, node, and Bezier handle construction guides from selected logo/SVG vectors.
- * version: 1.1.0
+ * version: 1.1.1
  * author: Codex
  */
 
@@ -653,8 +653,8 @@ function makeLineDef(x1, y1, x2, y2, strokeFill, width) {
       { x: x2, y: y2 },
     ]),
     noFill(),
-    lineStyle(width),
     strokeFill,
+    lineStyle(width),
     transparent,
   );
 }
@@ -669,8 +669,8 @@ function makeSquareDef(cx, cy, size, brushFill, strokeFill, width) {
       { x: cx - half, y: cy + half },
     ]),
     brushFill,
-    lineStyle(width),
     strokeFill || brushFill,
+    lineStyle(width),
     transparent,
   );
 }
@@ -688,8 +688,8 @@ function makeCircleDef(cx, cy, radius, brushFill, strokeFill, width) {
   return PolyCurveNodeDefinition.create(
     makeClosedPolyCurve(points),
     brushFill,
-    lineStyle(width),
     strokeFill || brushFill,
+    lineStyle(width),
     transparent,
   );
 }

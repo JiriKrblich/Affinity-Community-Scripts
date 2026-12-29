@@ -1,7 +1,7 @@
 /**
  * name: Directional Blur Shadow
  * description: Directional Blur Shadow creates a directional shadow of an object that progressively blurs, fades and tapers as it moves away from the object. Direction is a free angle (0°=right, 90°=down). Layer opacity is exponentially normalized so more layers never darken the shadow, plus an overall darkness factor to darken/lighten the whole shadow smoothly.
- * version: 1.4.1 (darkness factor order fixed)
+ * version: 1.4.2 (darkness factor order fixed)
  * author: rbonelli (fixes + angle parameter + opacity fix + darkness factor: Claude)
  */
 

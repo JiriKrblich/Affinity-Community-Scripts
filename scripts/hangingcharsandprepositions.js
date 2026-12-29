@@ -2,7 +2,7 @@
 
 name: Hanging chars and prepositions
 description: Replaces spaces after lone single characters or prepositions with non-breaking spaces (for slavic languages). Based on initial script by JiriKrblich
-version: 1.0.0
+version: 1.0.1
 author: nodeus
 */
 
@@ -129,9 +129,9 @@ const node = stack.pop();
 
 let msg;
 if (totalChanged > 0) {
-msg = Fixed ${totalChanged} of ${totalNodes} text field(s).\n\nAll changes can be undone with Ctrl+Z.;
+msg = `Fixed ${totalChanged} of ${totalNodes} text field(s).\n\nAll changes can be undone with Ctrl+Z.`;
 } else if (totalNodes > 0) {
-msg = Checked ${totalNodes} text field(s).\n\nEverything already looks correct.;
+msg = `Checked ${totalNodes} text field(s).\n\nEverything already looks correct.`;
 } else {
 msg = 'No text fields found.';
 }

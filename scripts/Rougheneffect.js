@@ -1,5 +1,6 @@
+// version: 4.0.1
 /**
- * name: Roughen Effect v3j
+ * name: Roughen Effect
  */
 
 'use strict';
@@ -46,8 +47,8 @@
 //   * Stroke Fill & Style: node.lineStyleInterface.penFillDescriptor & lineStyleDescriptor
 //   * Transparency: node.transparencyInterface.fillDescriptor
 //   * Fallback resolution: Result 1 -> Source 1 -> Container Group
-// - Direct In-Container Placement (InsertionMode.Inside):
-//   Inserts Result layers directly inside the container group with InsertionMode.Inside,
+// - Direct In-Container Placement (InsertionMode.Inside_AtBack):
+//   Inserts Result layers directly inside the container group with InsertionMode.Inside_AtBack,
 //   keeping the container hierarchy pristine.
 // - Multi-Effect Pipeline:
 //   Stack multiple procedural effects (Roughen, Zig Zag, Twist, Pucker & Bloat)
@@ -208,11 +209,7 @@ function isDescendantOf(node, parent) {
 }
 
 function showAlert(message) {
-  try {
-    const d = Dialog.create(SCRIPT_TITLE);
-    d.addLabel(message);
-    d.show();
-  } catch (e) {}
+  require('/application').app.alert(message, SCRIPT_TITLE);
 }
 
 // =============================================================================
@@ -1229,7 +1226,7 @@ function addDefinitionsInsideGroup(targetGroup, definitions) {
 
   const builder = AddChildNodesCommandBuilder.create();
   builder.setInsertionTarget(targetGroup);
-  builder.setInsertionMode(InsertionMode.Inside);
+  builder.setInsertionMode(InsertionMode.Inside_AtBack);
   for (const def of definitions) {
     builder.addPolyCurveNode(def);
   }
@@ -1319,7 +1316,7 @@ function showDialog(title, initialParams, stackInfo, onPreview) {
   const grp = col.addGroup('Roughen Options');
 
   const isRelInitial = initialParams.isRelative !== undefined ? !!initialParams.isRelative : true;
-  const initialUnit = isRelInitial ? UnitType.Percent : UnitType.Point;
+  const initialUnit = isRelInitial ? UnitType.Percentage : UnitType.Point;
 
   const sizeEd = grp.addUnitValueEditor('Size', initialUnit, initialUnit, initialParams.size, 0, 10000);
   sizeEd.precision = 1;
@@ -1386,7 +1383,7 @@ function showDialog(title, initialParams, stackInfo, onPreview) {
   relSw.onValueChangedHandler = function() {
     const isRel = !!relSw.value;
     try {
-      const u = isRel ? UnitType.Percent : UnitType.Point;
+      const u = isRel ? UnitType.Percentage : UnitType.Point;
       sizeEd.unit = u;
       sizeEd.displayUnit = u;
     } catch (e) {}

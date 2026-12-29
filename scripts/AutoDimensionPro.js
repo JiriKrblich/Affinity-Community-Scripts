@@ -1,3 +1,4 @@
+// version: 1.0.1
 'use strict';
 
 const { Document } = require('/document');
@@ -419,8 +420,8 @@ function runAutoDimensionTool() {
                 const polyDef = PolyCurveNodeDefinition.create(
                     masterPolyCurve,
                     FillDescriptor.createNone(),
-                    lineStyle,
                     strokeFill,
+                    lineStyle,
                     FillDescriptor.createNone()
                 );
                 polyDef.userDescription = `📐 Dimension Lines [${scaleLabel}] (${unitSuffix})`;
@@ -431,8 +432,8 @@ function runAutoDimensionTool() {
                 const fillDef = PolyCurveNodeDefinition.create(
                     masterFillCurve,
                     strokeFill,
-                    lineStyle,
                     strokeFill,
+                    lineStyle,
                     FillDescriptor.createNone()
                 );
                 fillDef.userDescription = `📐 Dimension Markers [${scaleLabel}]`;

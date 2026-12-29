@@ -1,7 +1,7 @@
 /**
  * name: One click hide and adjust filter effects
  * description: Split multi-line text into single lines, split spaced single-line text into segments, and split unspaced single-line text into individual characters.
- * version: 0.2.1
+ * version: 0.2.2
  * author: OpenAI Codex
  */
 'use strict';

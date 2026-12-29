@@ -1,7 +1,7 @@
 /**
- * name: Dithering 3.0.1
+ * name: Dithering
  * description: Adjustable halftone dithering effect with 12 dithering algorithms.
- * version: 1.0.1
+ * version: 1.1.2
  * author: bitmancer
  */
 "use strict";

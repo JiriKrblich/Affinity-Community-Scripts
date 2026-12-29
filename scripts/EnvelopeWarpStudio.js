@@ -1,7 +1,7 @@
 /**
- * name: Envelope Studio Pro 3.0.1
+ * name: Envelope Studio Pro
  * description: Multi-stage Illustrator-style warp engine with origin, direction, advanced falloff, custom profiles, live preview, and JSON presets.
- * version: 3.0.1
+ * version: 3.1.2
  * author:tzvi20
  */
 

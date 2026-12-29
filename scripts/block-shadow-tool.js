@@ -4,9 +4,9 @@
  * Preview never groups (keeps it as single undoable command).
  * Apply commits final version with grouping.
  
- * name: Vector Block Shadow Tool 3.0.1
+ * name: Vector Block Shadow Tool
  * description: Replicate the Block Shadow functionality from CorelDRAW by generating a solid, 2D vector extrusion from a source object. Unlike a drop shadow, this must result in a flat vector path capable of being sent to a plotter or vinyl cutter.
- * version: 1.4.1
+ * version: 1.5.1
  * author: jn-373*/
 
 // v1.4.1 – SDK compatibility update for the current Affinity version:

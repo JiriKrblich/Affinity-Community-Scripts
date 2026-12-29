@@ -1,3 +1,5 @@
+// name: Scatter
+// version: 1.1.1
 "use strict";
 
 const { Document } = require("/document.js");

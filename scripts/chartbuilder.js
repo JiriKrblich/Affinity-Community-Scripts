@@ -1,7 +1,7 @@
 /**
  * name: Chart Builder
  * description: Build bar, column, and pie diagrams based on the data in the text object directly in affinity.
- * version: 1.3.1
+ * version: 1.3.2
  * author: nodeus (https://github.com/nodeus/affinity-scripts)
  */
 
@@ -47,8 +47,8 @@ function addPolyLine(b,x1,y1,x2,y2,sw,c){
   var nd=PolyCurveNodeDefinition.create(
     pc,
     FillDescriptor.createSolid(SolidFill.create(Colour.createRGBA8({r:0,g:0,b:0,alpha:0})),BlendMode.Normal),
-    LineStyleDescriptor.createDefault(sw),
     FillDescriptor.createSolid(SolidFill.create(mkC(c)),BlendMode.Normal),
+    LineStyleDescriptor.createDefault(sw),
     FillDescriptor.createNone()
   );
   b.addPolyCurveNode(nd);
@@ -355,8 +355,8 @@ if(data.series.length===0){showError("No data");return;}
 var dlg=Dialog.create("Chart Builder");dlg.initialWidth=350;
 var col=dlg.addColumn();
 var gt=col.addGroup("Type");var tl=gt.addComboBox("",["Line","Bar","Donut"],0);
-var gs=col.addGroup("Size");var we=gs.addUnitValueEditor("W:",UnitType.Pixel,UnitType.Pixel);we.value=500;var he=gs.addUnitValueEditor("H:",UnitType.Pixel,UnitType.Pixel);he.value=400;
-var gl=col.addGroup("Line");var lte=gl.addUnitValueEditor("Thick:",UnitType.Pixel,UnitType.Pixel);lte.value=2;
+var gs=col.addGroup("Size");var we=gs.addUnitValueEditor("W:",UnitType.Pixel,UnitType.Pixel,500);var he=gs.addUnitValueEditor("H:",UnitType.Pixel,UnitType.Pixel,400);
+var gl=col.addGroup("Line");var lte=gl.addUnitValueEditor("Thick:",UnitType.Pixel,UnitType.Pixel,2);
 var gridVals=[];for(var i=2;i<=20;i++)gridVals.push(i);var ggrid=col.addGroup("");var gle=ggrid.addComboBox("Grid:",gridVals.map(String),3);
 var gbar=col.addGroup("Bar");var rve=gbar.addUnitValueEditor("Radius:",UnitType.Pixel,UnitType.Pixel,0,0,50);
 var gclr=col.addGroup("Colors");

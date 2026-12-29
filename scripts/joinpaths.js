@@ -1,7 +1,7 @@
 /**
- * name: Join Curves Pro
+ * name: Join Paths
  * description: Connects open curves with smooth G1/C1 Bézier bridges (default) or welds nodes without drawing lines (CorelDRAW standard), with single-curve support and plotter precision.
- * version: 1.2.2
+ * version: 2.0.1
  * author: Antigravity
  */
 
@@ -636,10 +636,10 @@ function runJoinCurvesPro() {
     const comboSmooth = grpSmooth.addComboBox("Smoothness", smoothItems, 0);
 
     const grpSettings = col.addGroup("Parameters");
-    const gapEditor = grpSettings.addUnitValueEditor("Tolerance Gap", UnitType.Millimeters, UnitType.Millimeters, initialToleranceMm, 0.01, 1000.0);
+    const gapEditor = grpSettings.addUnitValueEditor("Tolerance Gap", UnitType.Millimetre, UnitType.Millimetre, initialToleranceMm, 0.01, 1000.0);
     gapEditor.setShowPopupSlider(true);
 
-    const tensionEditor = grpSettings.addUnitValueEditor("Bézier Tension", UnitType.None, UnitType.None, 1.0, 0.1, 3.0);
+    const tensionEditor = grpSettings.addUnitValueEditor("Bézier Tension", UnitType.Number, UnitType.Number, 1.0, 0.1, 3.0);
     tensionEditor.setShowPopupSlider(true);
     tensionEditor.setPrecision(2);
 

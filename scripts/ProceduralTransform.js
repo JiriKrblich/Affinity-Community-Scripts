@@ -1,7 +1,7 @@
 /**
- * name: Procedural Transform v2
+ * name: Procedural Transform
  * description: Non-destructive procedural transform engine with full support for Vectors, Rasters (Pixel/Image layers), and Groups. Motion-curve controlled scale, width, height, and rotation with oriented alignment.
- * version: 2.2.0
+ * version: 2.2.1
  * author: WaveF (Enhanced with Universal Raster Support & Flicker-Free Live Preview)
  * website: https://minicg.com
 */

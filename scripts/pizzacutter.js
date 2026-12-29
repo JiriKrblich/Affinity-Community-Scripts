@@ -1,7 +1,7 @@
 /**
- * name: Pizza Cutter 3.0.1
+ * name: Pizza Cutter
  * description: Slice a selected object into a precise pie or grid pieces
- * version: 1.0.1
+ * version: 1.1.2
  * author: hellsfaun
  */
 

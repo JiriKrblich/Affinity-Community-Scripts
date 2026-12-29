@@ -1,3 +1,4 @@
+// version: 1.0.1
 'use strict';
 // ============================================================
 // Dimension Annotator v1
@@ -70,8 +71,8 @@ const cWit = gDims.addCheckBox('Witness lines', true);
 
 const gStyle = col.addGroup('Style');
 const cStroke = gStyle.addUnitValueEditor('Line width (pt)', UnitType.Number, UnitType.Number, 1.25, 0.25, 10);
-const cCol = gStyle.addColourPicker('Colour', Colour.createRGBA8(0, 0, 0, 255));
-cCol.value = Colour.createRGBA8(0, 0, 0, 255);   // picker mishandles non-grey initials, set explicitly
+const cCol = gStyle.addColourPicker('Colour', Colour.createRGBA8({ r: 0, g: 0, b: 0, alpha: 255 }));
+cCol.value = Colour.createRGBA8({ r: 0, g: 0, b: 0, alpha: 255 });   // picker mishandles non-grey initials, set explicitly
 const cArrow = gStyle.addComboBox('Ends', ['Bar', 'Tick (oblique)', 'Triangle', 'None'], 0);
 
 const gHelp = col.addGroup('How to use');
@@ -114,7 +115,7 @@ const opts = {
   offset: cOff.value, textPt: cTxt.value,
   witness: cWit.value,
   stroke: cStroke.value,
-  colour: cCol.value || Colour.createRGBA8(0, 0, 0, 255),
+  colour: cCol.value || Colour.createRGBA8({ r: 0, g: 0, b: 0, alpha: 255 }),
   arrowStyle: [ArrowHeadStyle.Bar.value, ArrowHeadStyle.Oblique.value, ArrowHeadStyle.Triangle.value, null][cArrow.selectedIndex]
 };
 
@@ -269,7 +270,7 @@ const noneT = () => FillDescriptor.createNone();
 
 function dimLineDef(p0, p1) {
   const ls = LineStyle.createDefaultWithWeight(opts.stroke);
-  ls.cap = LineCap.Butt; ls.join = LineJoin.Mitre;
+  ls.cap = LineCap.Butt; ls.join = LineJoin.Miter;
   let lsd = LineStyleDescriptor.create(ls, { strokeAlignment: StrokeAlignment.Centre });
   if (opts.arrowStyle != null) {
     const as = Math.max(2.5, Math.min(5, opts.textPt / 3));   // ends sized relative to text (engine clamps scale at 5)
@@ -277,12 +278,12 @@ function dimLineDef(p0, p1) {
     a.isSolidLine = true;   // line-type heads (Bar, Oblique) are invisible without this
     lsd = lsd.cloneWithNewArrowHeads(a, a);   // create()'s frontArrow/backArrow options are silently dropped - this is the only route that attaches
   }
-  const def = nodesMod.PolyCurveNodeDefinition.create(makeLine([p0, p1]), noBrush(), lsd, strokeFill(), noneT());
+  const def = nodesMod.PolyCurveNodeDefinition.create(makeLine([p0, p1]), noBrush(), strokeFill(), lsd, noneT());
   def.userDescription = 'Dim line';
   return def;
 }
 function extLineDef(p0, p1) {
-  const def = nodesMod.PolyCurveNodeDefinition.create(makeLine([p0, p1]), noBrush(), LineStyleDescriptor.createDefault(Math.max(0.3, opts.stroke * 0.5)), strokeFill(), noneT());
+  const def = nodesMod.PolyCurveNodeDefinition.create(makeLine([p0, p1]), noBrush(), strokeFill(), LineStyleDescriptor.createDefault(Math.max(0.3, opts.stroke * 0.5)), noneT());
   def.userDescription = 'Dim witness';
   return def;
 }

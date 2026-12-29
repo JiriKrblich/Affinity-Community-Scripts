@@ -1,5 +1,6 @@
+// version: 6.0.1
 /**
- * name: Extrude Tool v6df (Live Preview Fixed)
+ * name: Extrude Tool
  */
 "use strict";
 
@@ -1732,7 +1733,7 @@ function runDialog(shapes, initialValues, existingGroup) {
 
       const geomBuilder = AddChildNodesCommandBuilder.create();
       geomBuilder.setInsertionTarget(targetGroup);
-      geomBuilder.setInsertionMode(InsertionMode.Inside);
+      geomBuilder.setInsertionMode(InsertionMode.Inside_AtBack);
       for (const group of layout) {
         geomBuilder.addContainerNode(ContainerNodeDefinition.create(RESULT_PREFIX + " " + group.name));
       }
