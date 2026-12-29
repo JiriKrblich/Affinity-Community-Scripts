@@ -2,7 +2,7 @@
 
 name: Hanging chars and prepositions
 description: Replaces spaces after lone single characters or prepositions with non-breaking spaces (for slavic languages). Based on initial script by JiriKrblich
-version: 1.0.1
+version: 1.0.2
 author: nodeus
 */
 
@@ -16,8 +16,9 @@ const doc = Document.current;
 
 function showMessage(msg) {
 const dlg = Dialog.create('No-Orphan Fix');
+dlg.initialWidth = 360;
 dlg.addColumn().addGroup('').addStaticText('', msg);
-dlg.show();
+dlg.runModal();
 }
 
 if (!doc) { showMessage('Error: No document is open.'); return; }
@@ -129,7 +130,7 @@ const node = stack.pop();
 
 let msg;
 if (totalChanged > 0) {
-msg = `Fixed ${totalChanged} of ${totalNodes} text field(s).\n\nAll changes can be undone with Ctrl+Z.`;
+msg = `Fixed ${totalChanged} of ${totalNodes} text field(s).\n\nUse Edit → Undo to revert changes.`;
 } else if (totalNodes > 0) {
 msg = `Checked ${totalNodes} text field(s).\n\nEverything already looks correct.`;
 } else {

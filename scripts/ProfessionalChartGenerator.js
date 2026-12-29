@@ -1,4 +1,4 @@
-// version: 4.0.1
+// version: 4.0.2
 "use strict";
 
 const { app } = require("/application");
@@ -264,10 +264,11 @@ function drawPieSlice(
 // ============================================================
 
 function generatePieChart(builder, data, labels, config) {
-  const centerX = config.width / 2;
-  const centerY = config.height / 2;
+  const { plot } = config.layout;
+  const centerX = plot.x + plot.width / 2;
+  const centerY = plot.y + plot.height / 2;
   const radius =
-    Math.min(config.width, config.height) * (config.radius / 100) * 0.5;
+    Math.min(plot.width, plot.height) * (config.radius / 100) * 0.5;
 
   let total = data.reduce((sum, val) => sum + val, 0);
   let currentAngle = config.startAngle;
@@ -528,9 +529,10 @@ function generateLineChart(builder, data, labels, config) {
 }
 
 function generateRadarChart(builder, data, labels, config) {
-  const centerX = config.width / 2;
-  const centerY = config.height / 2;
-  const maxRadius = Math.min(config.width, config.height) * 0.35;
+  const { plot } = config.layout;
+  const centerX = plot.x + plot.width / 2;
+  const centerY = plot.y + plot.height / 2;
+  const maxRadius = Math.min(plot.width, plot.height) * 0.35;
   const maxValue = Math.max(...data, 1);
 
   const angles = [];
@@ -615,45 +617,56 @@ function generateRadarChart(builder, data, labels, config) {
 // LEGEND GENERATION
 // ============================================================
 
-function generateLegend(builder, items, config) {
-  if (!config.showLegend) return;
-
-  const legendX = config.legendPosition === "left" ? 20 : config.width - 200;
-  const legendY = config.legendY;
-  const itemHeight = config.legendItemHeight;
-  const colors = config.palette;
-
-  for (let i = 0; i < Math.min(items.length, colors.length); i++) {
-    const y = legendY + i * itemHeight;
-    const color = colors[i % colors.length];
-
-    // Color rectangle
-    addRect(builder, legendX, y, 15, 15, color);
-
-    // Background for label (visual indicator)
-    let labelText = items[i].label;
-    if (
-      config.showValues === FORMAT_OPTIONS.PERCENTAGE &&
-      items[i].percentage !== undefined
-    ) {
-      labelText += ` (${items[i].percentage.toFixed(1)}%)`;
-    } else if (config.showValues === FORMAT_OPTIONS.VALUE) {
-      labelText += ` (${items[i].value})`;
-    } else if (
-      config.showValues === FORMAT_OPTIONS.BOTH &&
-      items[i].percentage !== undefined
-    ) {
-      labelText += ` (${items[i].value} - ${items[i].percentage.toFixed(1)}%)`;
-    }
-
-    const bgWidth = Math.min(180, labelText.length * 5 + 10);
-    addRect(builder, legendX + 20, y, bgWidth, 15, {
-      r: 245,
-      g: 245,
-      b: 245,
-      alpha: 255,
-    });
+function legendLayout(config) {
+  const { width, height, labels, legendPosition, showLegend } = config;
+  const bottom = legendPosition === "bottom";
+  const left = legendPosition === "left";
+  const columns = bottom ? Math.max(1, Math.floor((width - 32) / 180)) : 1;
+  const rows = Math.ceil(labels.length / columns);
+  const cellWidth = bottom ? (width - 32) / columns : Math.min(200, width * 0.45);
+  const rowHeight = 24;
+  const panelHeight = rows * rowHeight + 24;
+  const dx = showLegend && !bottom ? cellWidth : 0;
+  const dy = showLegend && bottom ? panelHeight : 0;
+  if (showLegend && panelHeight > height - (bottom ? 200 : 0)) {
+    throw new Error("Too many legend rows. Increase chart height or hide the legend.");
   }
+  return {
+    columns, cellWidth, rowHeight,
+    x: left || bottom ? 16 : width - cellWidth + 8,
+    y: bottom ? height - panelHeight + 12 : (height - rows * rowHeight) / 2,
+    plot: { x: left ? dx : 0, y: 0, width: width - dx, height: height - dy },
+  };
+}
+
+function generateLegend(builder, config) {
+  if (!config.showLegend) return;
+  const { StoryBuilder } = require("/storybuilder");
+  const { GlyphAtts } = require("/glyphatts");
+  const { FrameTextNodeDefinition } = require("/nodes");
+  const layout = config.layout;
+  const total = config.values.reduce((sum, n) => sum + n, 0);
+  config.labels.forEach((label, i) => {
+    const x = layout.x + (i % layout.columns) * layout.cellWidth;
+    const y = layout.y + Math.floor(i / layout.columns) * layout.rowHeight;
+    const value = config.values[i];
+    const percent = total ? (100 * value / total).toFixed(1) + "%" : "—";
+    const suffix = {
+      percentage: percent, value: String(value), both: value + " · " + percent,
+    }[config.showValues];
+    const text = suffix ? label + " (" + suffix + ")" : label;
+    const available = layout.cellWidth - 40;
+    addRect(builder, x, y + 4, 12, 12, config.palette[i % config.palette.length]);
+    const style = GlyphAtts.create();
+    style.height = Math.min(14, Math.max(9, available / (text.length * 0.6)));
+    style.brushFill = mkFill({ r: 35, g: 39, b: 45, alpha: 255 });
+    const story = StoryBuilder.create();
+    story.setGlyphAtts(style);
+    story.addText(text);
+    builder.addNode(FrameTextNodeDefinition.createFromStoryBuilder(
+      new Rectangle(x + 20, y, available, layout.rowHeight), story,
+    ));
+  });
 }
 
 // ============================================================
@@ -887,7 +900,7 @@ function showAdvancedConfigDialog(csvData) {
     None: null,
   };
 
-  return {
+  const config = {
     chartType: chartTypeId,
     labels: labels,
     values: values,
@@ -905,8 +918,6 @@ function showAdvancedConfigDialog(csvData) {
     gridWidth: 0.5,
     showLegend: showLegendCtrl.value,
     legendPosition: Object.values(legendPositions)[legendPositionCtrl.selectedIndex] || "right",
-    legendY: 80,
-    legendItemHeight: 25,
     showValues: Object.values(valueFormats)[valueFormatCtrl.selectedIndex],
     radius: radiusCtrl.value,
     doughnutHole: doughnutHoleCtrl.value,
@@ -917,8 +928,9 @@ function showAdvancedConfigDialog(csvData) {
     pointSize: 6,
     lineWidth: 2,
     lineColor: paletteColors[0],
-    margin: { top: 80, bottom: 80, left: 80, right: 200 },
   };
+  config.layout = legendLayout(config);
+  return config;
 }
 
 // ============================================================
@@ -929,6 +941,11 @@ function generateChart(config) {
   const doc = Document.current;
   if (!doc) return false;
 
+  const { plot } = config.layout;
+  config.margin = {
+    left: plot.x + 40, right: config.width - plot.x - plot.width + 40,
+    top: 40, bottom: config.height - plot.height + 40,
+  };
   const builder = AddChildNodesCommandBuilder.create();
   builder.setInsertionTarget(doc.currentSpread);
 
@@ -984,16 +1001,7 @@ function generateChart(config) {
       break;
   }
 
-  // Legend
-  generateLegend(
-    builder,
-    config.labels.map((label, i) => ({
-      label: label,
-      value: config.values[i],
-      color: config.palette[i % config.palette.length],
-    })),
-    config,
-  );
+  generateLegend(builder, config);
 
   try {
     const cmd = builder.createCommand(true, NodeChildType.Main);
@@ -1063,11 +1071,7 @@ function main() {
           "• Palette: " +
           (config.palette.length + " colors") +
           "\n\n" +
-          "Add text manually in Affinity:\n" +
-          "• Category labels\n" +
-          "• Values and percentages\n" +
-          "• Custom title\n\n" +
-          "💡 Tip: Use the Text tool (T) to add labels directly on the color swatches.",
+          (config.showLegend ? "Edit the legend labels with the Text tool." : "Legend hidden."),
       );
     } else {
       app.alert("Error generating the chart.");

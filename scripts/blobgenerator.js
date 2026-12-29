@@ -1,7 +1,7 @@
 /**
  * name: Blob Generator
  * description: Generates an organic blob shape, centered on your selection.
- * version: 1.0.1
+ * version: 1.0.2
  * author: hellsfaun
  */
 
@@ -189,7 +189,9 @@ const cy = targetBox.y + targetBox.height / 2;
 
 let complexity = 10;
 let contrast = 45;
-let size = 600;
+// Leave room for radial modulation and curve smoothing at the initial contrast.
+const available = Math.min(targetBox.width, targetBox.height);
+let size = Math.max(1, Math.min(600, Math.floor(available * 0.9 / (1 + contrast / 100))));
 let seed = Math.floor(Math.random() * MAX_SEED);
 let harmonicPool = generateHarmonicPool(MAX_COMPLEXITY, seed);
 
@@ -234,7 +236,7 @@ contrastEditor.precision = 0;
 contrastEditor.showPopupSlider = true;
 contrastEditor.description = "How irregular the outline is.";
 
-const sizeEditor = group.addUnitValueEditor("Size", UnitType.Pixel, UnitType.Pixel, size, 10, 5000);
+const sizeEditor = group.addUnitValueEditor("Size", UnitType.Pixel, UnitType.Pixel, size, Math.min(size, 10), 5000);
 sizeEditor.precision = 0;
 sizeEditor.showPopupSlider = true;
 sizeEditor.description = "Diameter of the blob.";

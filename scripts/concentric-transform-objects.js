@@ -1,6 +1,6 @@
 /**
  * Concentric Transform Objects
- * version: 1.0.1
+ * version: 1.0.2
  * description: Progressively transforms the selected objects outward from a chosen centre, with a live preview that Cancel restores.
  */
 'use strict';
@@ -109,7 +109,7 @@ const CHANNELS = [
     { key: 'rotation',    label: 'Rotation',    peak: 60,  def: false },
     { key: 'skew',        label: 'Skew',        peak: 35,  def: false },
     { key: 'offset',      label: 'Offset',      peak: 30,  def: false },
-    { key: 'transparency',label: 'Transp.',     peak: 100, def: false },
+    { key: 'transparency',label: 'Transparency',     peak: 100, def: false },
     { key: 'saturation',  label: 'Saturation',  peak: -60, def: false },
     { key: 'hue',         label: 'Hue',         peak: 180, def: false },
     { key: 'stroke',      label: 'Stroke',      peak: 60,  def: false }
@@ -158,11 +158,8 @@ function raisePendingError() {
     } catch (e) {}
 }
 function buildDialog(state) {
-    // 300 rather than 360: the dialog is a single narrow column of short labels
-    // and switches, and at 360 it was wide enough for the Progression button set
-    // to dominate the layout. This is the host's own minimum-ish comfortable width
-    // for one column of this many controls - it can still be dragged wider by hand.
-    const dlg = Dialog.create(TITLE); dlg.initialWidth = 300;
+    const dlg = Dialog.create(TITLE);
+    dlg.initialWidth = 420;
     const column = dlg.addColumn(); column.widthProportion = 1;
     // ── Centre ───────────────────────────────────────────────────────────────
     // First block of the column: no rule, it would just underline the title.

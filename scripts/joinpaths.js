@@ -1,7 +1,7 @@
 /**
  * name: Join Paths
  * description: Connects open curves with smooth G1/C1 Bézier bridges (default) or welds nodes without drawing lines (CorelDRAW standard), with single-curve support and plotter precision.
- * version: 2.0.1
+ * version: 2.0.2
  * author: Antigravity
  */
 
@@ -614,14 +614,15 @@ function runJoinCurvesPro() {
     // DIALOG SETUP
     // -------------------------------------------------------------------------
     const dlg = Dialog.create("Join Curves Pro");
+    dlg.initialWidth = 490;
     const col = dlg.addColumn();
 
     const grpMode = col.addGroup("Join Operation");
     const modeItems = [
-        "Smooth Bézier Bridge (Draw Connecting Curve)",
-        "Weld Nodes into One (No Lines Drawn - Corel Style)",
-        "Weld Nodes + Delete Micro-Segments (Plotter Clean)",
-        "Delete Micro-Segments Only (Keep Open)",
+        "Smooth Bézier Bridge",
+        "Weld Nodes into One",
+        "Weld and Remove Micro-Segments",
+        "Remove Micro-Segments Only",
         "Chamfer (Straight Line)"
     ];
     // Smooth Bézier Bridge is DEFAULT (index 0)
@@ -629,9 +630,9 @@ function runJoinCurvesPro() {
 
     const grpSmooth = col.addGroup("Junction Smoothness");
     const smoothItems = [
-        "Auto-Smooth (< 60° smooth, >= 60° sharp corner)",
-        "Always Smooth (Continuous Plotter Cut)",
-        "Keep Corner Sharp (Preserve Original Angles)"
+        "Smooth below 60°, sharp otherwise",
+        "Always Smooth",
+        "Keep Corners Sharp"
     ];
     const comboSmooth = grpSmooth.addComboBox("Smoothness", smoothItems, 0);
 
@@ -644,7 +645,7 @@ function runJoinCurvesPro() {
     tensionEditor.setPrecision(2);
 
     // v1.2.1 behavior: false for 2 curves so only the closest pair is joined
-    const chkAutoClose = grpSettings.addCheckBox("Auto-Close opposite ends if within tolerance", openSubpaths.length <= 1);
+    const chkAutoClose = grpSettings.addCheckBox("Close ends within tolerance", openSubpaths.length <= 1);
     const chkPreview = grpSettings.addCheckBox("Live Preview", true);
 
     const grpInfo = col.addGroup("Geometry Info");
