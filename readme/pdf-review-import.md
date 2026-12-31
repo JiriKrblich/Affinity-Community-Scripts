@@ -31,7 +31,7 @@ The manager matches unique PDF annotation IDs first. Without a shared ID it chec
 - Supports PDF text notes, free text, replies, highlights, underline, strikeout, simple outlines, lines and ink paths. Some types use simplified geometry or a marker. Review objects are ordinary Affinity layers. There is no live sync, Acrobat thread state or PDF write-back.
 - Maps the visible PDF crop box and rotation to each target. Export one PDF page per document page or artboard. Matching dimensions, orientation and bleed give the best results. Facing pages are assumed to have equal dimensions. Artboard mapping assumes axis-aligned rectangular bounds.
 - Use unencrypted files up to 64 MiB with at most 1,500 annotations. Flattened marks have no comment objects. Links and form widgets are ignored. Attachments are not opened. A redaction marker does not remove sensitive content.
-- The included three-page sample contains five comments and one reply. For an artboard test create two 400 × 600 artboards and one 600 × 400 artboard, then map pages 1–3 in order.
+- To test a three-page PDF with matching page sizes, create two 400 × 600 artboards and one 600 × 400 artboard, then map pages 1–3 in order.
 
 ## Bundled PDF reader
 

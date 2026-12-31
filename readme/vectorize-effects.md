@@ -53,16 +53,6 @@ A per-color mapping cannot reproduce every composite. Gradients approximate nonl
 
 Raster artwork, other live filters, unsupported layer FX, painted masks, linked text frames and unsupported adjustment types cannot be baked this way. Select the enclosing group if an outer adjustment would apply twice. Limits per run include 1,500 artwork objects, 48 effects, 32 distinct stacks, 32,768 swatches and 40 MP per adjustment mask.
 
-## Native regression check
-
-Run `node tests/vectorize-effects.fixture.mjs Curves Invert > /tmp/check-effects.js` from the repository. Run the generated script in Affinity with no other automation active. Omit the names for the full suite. Each case renders a disposable RGB/8 test rectangle before and after the conversion, compares an interior pixel and checks the layer structure. This bypasses the confirmation dialog.
-
-Use `node tests/vectorize-effects.fixture.mjs nested stroke gradient gradientExposure multi mixed > /tmp/check-groups.js` for the multicolor suite. It compares a 64-pixel scanline and checks that the original object hierarchy is still present. Inversion keeps the original gradient stops. Other adjustments can add samples.
+## Previous RGB/8 test results
 
 In the RGB/8 fixtures, nested solid groups, three selected shapes, contrasting fill and stroke, and a four-stop inverted gradient matched exactly along the test row. Exposure on the gradient and a nested gradient with both Invert and Exposure differed by up to 2/255 per channel. A separate half-transparent overlap under Exposure differed by 8/255. These are measurements on these scenes, not guaranteed tolerances.
-
-
-Run `node tests/vectorize-effects.fixture.mjs Twirl PinchPunch Spherical Ripple clipped warpGroup stacked > /tmp/check-warps.js` for the geometry suite. It checks editable output and compares alpha at every pixel in a disposable 192 × 192 document. The error metric is total absolute alpha difference divided by the original alpha sum. It measures silhouette coverage, not color accuracy.
-
-
-Run `node tests/vectorize-effects.fixture.mjs fxoutline fxshadow fxblur fxhalf fxstroke fxgradient fxtext > /tmp/check-appearance.js` for the appearance cases. These also measure the absolute premultiplied RGB difference normalized by source coverage. The text test uses 35-unit artistic text. At smaller sizes the relative edge error may be substantially higher.
