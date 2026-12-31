@@ -1,1 +1,4 @@
 .DS_Store
+
+# Local PDF Review Import build sources
+/tools/pdf-comments/

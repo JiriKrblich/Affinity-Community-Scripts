@@ -33,6 +33,6 @@ The manager matches unique PDF annotation IDs first. Without a shared ID it chec
 - Use unencrypted files up to 64 MiB with at most 1,500 annotations. Flattened marks have no comment objects. Links and form widgets are ignored. Attachments are not opened. A redaction marker does not remove sensitive content.
 - The included three-page sample contains five comments and one reply. For an artboard test create two 400 × 600 artboards and one 600 × 400 artboard, then map pages 1–3 in order.
 
-## Development
+## Bundled PDF reader
 
-Edit `tools/pdf-comments/import.js`. Build from the repository root with `node tools/pdf-comments/build.cjs` with pdf-lib 1.17.1 and esbuild 0.28.2 installed in the build environment. The output is a standalone script. It embeds a synchronous read-only subset of pdf-lib with licenses and attribution. Run `node --test tests/pdf-review.test.mjs`.
+The standalone script embeds a synchronous, read-only subset of pdf-lib 1.17.1. Licenses and attribution are included in the script. No separate installation is required.
