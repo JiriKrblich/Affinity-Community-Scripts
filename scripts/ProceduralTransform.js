@@ -1,7 +1,7 @@
 /**
  * name: Procedural Transform
- * description: Non-destructive procedural transform engine with full support for Vectors, Rasters (Pixel/Image layers), and Groups. Motion-curve controlled scale, width, height, and rotation with oriented alignment.
- * version: 2.2.1
+ * description: Non-destructive procedural transform engine with full support for Vectors, Rasters (Pixel/Image layers), and Groups. Adjustable copies with X/Y steps. Motion-curve controlled scale, width, height, and rotation with oriented alignment.
+ * version: 3.1.0
  * author: WaveF (Enhanced with Universal Raster Support & Flicker-Free Live Preview)
  * website: https://minicg.com
 */
@@ -62,7 +62,7 @@ const { LineStyleDescriptor } = require("/linestyle");
 // CONSTANTS & REGISTRY
 // =============================================================================
 
-const SCRIPT_TITLE = "Procedural Transform v2";
+const SCRIPT_TITLE = "Procedural Transform";
 const TAG_KEY = "proceduralTransformSettings";
 const LEGACY_TAG_KEY = "progressiveTransformSettings";
 const GROUP_PREFIX = "Procedural Transform Effect";
@@ -79,6 +79,9 @@ const CURVE_MODES = [
 ];
 
 const DEFAULT_VALUES = {
+  copies: 0,
+  stepX: 50,
+  stepY: 0,
   startScale: 1.0,        // 100% (s)
   endScale: 1.0,          // 100% (s)
   scaleCurveMode: 0,      // 0: Power/Bias
@@ -739,6 +742,9 @@ function sanitizeValues(p) {
     rotCurvature: rCurv,
     rotMidpoint: rMid,
 
+    copies: Number.isFinite(p?.copies) ? clamp(Math.round(p.copies), 0, 200) : DEFAULT_VALUES.copies,
+    stepX: Number.isFinite(p?.stepX) ? clamp(p.stepX, -10000, 10000) : DEFAULT_VALUES.stepX,
+    stepY: Number.isFinite(p?.stepY) ? clamp(p.stepY, -10000, 10000) : DEFAULT_VALUES.stepY,
     vAlign: align,
     sortMode: sort,
     reverseOrder: (p && p.reverseOrder !== undefined) ? !!p.reverseOrder : DEFAULT_VALUES.reverseOrder
@@ -874,10 +880,27 @@ function clearPreviews(document) {
   } catch (e) {}
 }
 
+// Repeat the entire sorted selection. Always transform the original, never a previous copy.
+function transformSequence(sourceItems, params) {
+  const sources = sortSourceItems(sourceItems, params.sortMode);
+  const items = [];
+  for (let step = 0; step <= params.copies; step++) {
+    for (let i = 0; i < sources.length; i++) {
+      const item = sources[i];
+      const transform = params.copies
+        ? Transform.createTranslate(step * params.stepX, step * params.stepY)
+            .multiply(calculateObjectTransform(step, params.copies + 1, item, params))
+        : calculateObjectTransform(i, sources.length, item, params);
+      items.push({ item, transform });
+    }
+  }
+  return items;
+}
+
 function renderLivePreview(document, sourceItems, targetNode, params) {
   if (!sourceItems || !sourceItems.length) return;
 
-  const sortedItems = sortSourceItems(sourceItems, params.sortMode);
+  const sortedItems = transformSequence(sourceItems, params);
   const N = sortedItems.length;
 
   const addBuilder = AddChildNodesCommandBuilder.create();
@@ -891,10 +914,10 @@ function renderLivePreview(document, sourceItems, targetNode, params) {
   let hasNodes = false;
 
   for (let i = 0; i < N; i++) {
-    const item = sortedItems[i];
+    const item = sortedItems[i].item;
     if (!item) continue;
 
-    const spreadTransform = calculateObjectTransform(i, N, item, params);
+    const spreadTransform = sortedItems[i].transform;
 
     if (item.geomEntries && item.geomEntries.length > 0) {
       for (const geom of item.geomEntries) {
@@ -952,9 +975,9 @@ function renderLivePreview(document, sourceItems, targetNode, params) {
     // Fallback if neither geomEntries nor rasterEntry was available
     const cb = CompoundCommandBuilder.create();
     for (let i = 0; i < N; i++) {
-      const item = sortedItems[i];
+      const item = sortedItems[i].item;
       if (!item || !item.node) continue;
-      const spreadTransform = calculateObjectTransform(i, N, item, params);
+      const spreadTransform = sortedItems[i].transform;
       cb.addCommand(
         DocumentCommand.createTransform(mkSel(document, item.node), spreadTransform, {
           duplicateNodes: true,
@@ -1017,14 +1040,14 @@ function doApply(document, nodes, sourceItems, params, existingGroup) {
   }
 
   // Generate Duplicate Result Items in Sorted Visual Order
-  const sortedItems = sortSourceItems(sourceItems, params.sortMode);
+  const sortedItems = transformSequence(sourceItems, params);
   const N = sortedItems.length;
   const dupCb = CompoundCommandBuilder.create();
 
   for (let i = 0; i < N; i++) {
-    const item = sortedItems[i];
+    const item = sortedItems[i].item;
     const node = item.node;
-    const spreadTransform = calculateObjectTransform(i, N, item, params);
+    const spreadTransform = sortedItems[i].transform;
 
     dupCb.addCommand(
       DocumentCommand.createTransform(mkSel(document, node), spreadTransform, {
@@ -1046,7 +1069,11 @@ function doApply(document, nodes, sourceItems, params, existingGroup) {
 
       for (let i = 0; i < newItems.length; i++) {
         const itemNode = newItems[i];
-        tagCb.addCommand(DocumentCommand.createSetDescription(mkSel(document, itemNode), `${RESULT_PREFIX} ${i + 1}`));
+        // Match the first set to its hidden sources even if visual sorting reordered them.
+        const resultIndex = params.copies
+          ? Math.floor(i / sourceItems.length) * sourceItems.length + sortedItems[i].item.sourceIndex
+          : i;
+        tagCb.addCommand(DocumentCommand.createSetDescription(mkSel(document, itemNode), `${RESULT_PREFIX} ${resultIndex + 1}`));
         tagCb.addCommand(DocumentCommand.createSetVisibility(mkSel(document, itemNode), true));
         tagCb.addCommand(DocumentCommand.createMoveNodes(mkSel(document, itemNode), targetGroup, NodeMoveType.Inside, NodeChildType.Main));
       }
@@ -1293,6 +1320,21 @@ function runProceduralTransform(document, rawNodes) {
   rotMidCtrl.precision = 1;
   rotMidCtrl.showPopupSlider = true;
 
+  const repeat = col2.addGroup("Copies");
+  const maxCopies = Math.max(0, Math.min(200, Math.floor(1000 / nodes.length) - 1));
+  const copiesCtrl = repeat.addUnitValueEditor("Extra copies", UnitType.Number, UnitType.Number, Math.min(maxCopies, initialValues.copies), 0, Math.max(1, maxCopies));
+  copiesCtrl.precision = 0;
+  copiesCtrl.showPopupSlider = true;
+  copiesCtrl.isEnabled = maxCopies > 0;
+  function stepField(label, value) {
+    const field = repeat.addUnitValueEditor(label, UnitType.Number, UnitType.Number, value, -10000, 10000);
+    field.precision = 2;
+    return field;
+  }
+  const stepXCtrl = stepField("Step X (px)", initialValues.stepX);
+  const stepYCtrl = stepField("Step Y (px)", initialValues.stepY);
+  const totalLabel = repeat.addStaticText(null, "");
+
   // 5. Vertical Alignment (Top, Center, Bottom)
   const alignGrp = col2.addGroup("Vertical Alignment Anchor");
   const alignCtrl = alignGrp.addButtonSet("Alignment", ["Top", "Center", "Bottom"]);
@@ -1326,7 +1368,13 @@ function runProceduralTransform(document, rawNodes) {
     const getComboVal = ctrl => (ctrl && typeof ctrl.selectedIndex === "number") ? ctrl.selectedIndex : 0;
     const alignVal = (alignCtrl && typeof alignCtrl.selectedIndex === "number") ? alignCtrl.selectedIndex : 1;
 
+    const copies = clamp(Math.round(copiesCtrl.value), 0, maxCopies);
+    stepXCtrl.isEnabled = stepYCtrl.isEnabled = copies > 0;
+    totalLabel.text = (copies + 1) * nodes.length + " visible items";
     return sanitizeValues({
+      copies,
+      stepX: stepXCtrl.value,
+      stepY: stepYCtrl.value,
       startScale: clamp(startScaleCtrl.value, 1, 10000) / 100,
       endScale: clamp(endScaleCtrl.value, 1, 10000) / 100,
       scaleCurveMode: getComboVal(scaleCurveCtrl),
@@ -1373,7 +1421,7 @@ function runProceduralTransform(document, rawNodes) {
       do {
         pendingPreview = false;
         const params = readValues();
-        const key = `${params.startScale.toFixed(3)}:${params.endScale.toFixed(3)}:${params.scaleCurveMode}:${params.scaleCurvature.toFixed(1)}:${params.scaleMidpoint.toFixed(1)}:${params.startWidth.toFixed(3)}:${params.endWidth.toFixed(3)}:${params.widthCurveMode}:${params.widthCurvature.toFixed(1)}:${params.widthMidpoint.toFixed(1)}:${params.startHeight.toFixed(3)}:${params.endHeight.toFixed(3)}:${params.heightCurveMode}:${params.heightCurvature.toFixed(1)}:${params.heightMidpoint.toFixed(1)}:${params.startRotation.toFixed(1)}:${params.endRotation.toFixed(1)}:${params.rotCurveMode}:${params.rotCurvature.toFixed(1)}:${params.rotMidpoint.toFixed(1)}:${params.vAlign}:${params.sortMode}:${params.reverseOrder ? 1 : 0}`;
+        const key = `${params.copies}:${params.stepX}:${params.stepY}:${params.startScale.toFixed(3)}:${params.endScale.toFixed(3)}:${params.scaleCurveMode}:${params.scaleCurvature.toFixed(1)}:${params.scaleMidpoint.toFixed(1)}:${params.startWidth.toFixed(3)}:${params.endWidth.toFixed(3)}:${params.widthCurveMode}:${params.widthCurvature.toFixed(1)}:${params.widthMidpoint.toFixed(1)}:${params.startHeight.toFixed(3)}:${params.endHeight.toFixed(3)}:${params.heightCurveMode}:${params.heightCurvature.toFixed(1)}:${params.heightMidpoint.toFixed(1)}:${params.startRotation.toFixed(1)}:${params.endRotation.toFixed(1)}:${params.rotCurveMode}:${params.rotCurvature.toFixed(1)}:${params.rotMidpoint.toFixed(1)}:${params.vAlign}:${params.sortMode}:${params.reverseOrder ? 1 : 0}`;
         if (immediate || key !== lastPreviewKey) {
           lastPreviewKey = key;
           renderLivePreview(document, sourceItems, previewTargetNode, params);
@@ -1387,6 +1435,9 @@ function runProceduralTransform(document, rawNodes) {
   }
 
   const onVal = () => applyPreview(false);
+  copiesCtrl.onValueChangedHandler = onVal;
+  stepXCtrl.onValueChangedHandler = onVal;
+  stepYCtrl.onValueChangedHandler = onVal;
   startScaleCtrl.onValueChangedHandler = onVal;
   endScaleCtrl.onValueChangedHandler = onVal;
   if (scaleCurveCtrl) scaleCurveCtrl.onValueChangedHandler = onVal;

@@ -1,6 +1,6 @@
 {
   "repository": "Affinity Community Scripts",
-  "last_updated": "2026-12-29",
+  "last_updated": "2026-12-31",
   "scripts": [
     {
       "id": "markdown_import_to_text_frame",
@@ -1349,10 +1349,10 @@
     {
       "id": "ProceduralTransform",
       "name": "Procedural Transform",
-      "description": "Applies a gradual transformation across multiple objects. For example, objects can progressively become larger, narrower, taller, or more rotated. It includes curve controls, so the transformation can be linear, smooth, accelerated, wave-like, or concentrated around a middle point.",
+      "description": "Progressively scale, stretch and rotate selected objects or create copies with adjustable X and Y steps. Reopen the effect group to edit.",
       "author": "BlackMortimer-13",
       "contributors": "jirikrblich",
-      "version": "2.2.1",
+      "version": "3.1.0",
       "category": "Object",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/ProceduralTransform.jpg",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/ProceduralTransform.js"
@@ -2169,6 +2169,126 @@
       "version": "1.1.2",
       "category": "Effect",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/turbulent-displacement.js"
+    },
+    {
+      "id": "smart-negative-space",
+      "name": "Smart Negative Space",
+      "description": "Inspect optical gaps between selected silhouettes and preview balanced spacing.",
+      "author": "JiriKrblich",
+      "version": "1.0.0",
+      "category": "Object",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/smart-negative-space.jpg",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/smart-negative-space.js"
+    },
+    {
+      "id": "magnetic-layout",
+      "name": "Magnetic Layout",
+      "description": "Arrange objects in a cluster, ring, flow or around a silhouette with collision avoidance and live preview.",
+      "author": "JiriKrblich",
+      "version": "1.0.0",
+      "category": "Layout",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/magnetic-layout.jpg",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/magnetic-layout.js"
+    },
+    {
+      "id": "design-dna",
+      "name": "Design DNA",
+      "description": "Extract a visual style sheet from colors, type, corners, strokes and recurring layout intervals.",
+      "author": "JiriKrblich",
+      "version": "1.0.0",
+      "category": "Other",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/design-dna.jpg",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/design-dna.js"
+    },
+    {
+      "id": "responsive-layout",
+      "name": "Responsive Layout",
+      "description": "Adapt an artboard or a selection to new formats with edge anchors, priority and editable copies.",
+      "author": "JiriKrblich",
+      "version": "1.0.0",
+      "category": "Artboards",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/responsive-layout.jpg",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/responsive-layout.js"
+    },
+    {
+      "id": "font-compatibility",
+      "name": "Font Compatibility",
+      "description": "Match x-height and sample width across installed typefaces while preserving local text styling.",
+      "author": "JiriKrblich",
+      "version": "1.0.0",
+      "category": "Text",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/font-compatibility.jpg",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/font-compatibility.js"
+    },
+    {
+      "id": "optical-logo-master",
+      "name": "Optical Logo Master",
+      "description": "Build small-size vector masters with adjustable weight, counter opening and detail reduction.",
+      "author": "JiriKrblich",
+      "version": "1.0.0",
+      "category": "Object",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/optical-logo-master.jpg",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/optical-logo-master.js"
+    },
+    {
+      "id": "hidden-image",
+      "name": "Hidden Image",
+      "description": "Turn an RGB photo into editable typography. Adjust ink, weight and contrast, then compare the reading view with a distance preview.",
+      "author": "JiriKrblich",
+      "version": "1.0.0",
+      "category": "Text",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/hidden-image.jpg",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/hidden-image.js"
+    },
+    {
+      "id": "creative-coding-studio",
+      "name": "Creative Coding Studio",
+      "description": "Write sketches that draw shapes and transform original objects with selection[i]. Includes live preview, procedural type, meshes and artboard sequences.",
+      "author": "JiriKrblich",
+      "version": "3.1.0",
+      "category": "Generator",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/creative-coding-studio.jpg",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/creative-coding-studio.js"
+    },
+    {
+      "id": "vectorize-effects",
+      "name": "Vectorize Effects",
+      "description": "Bake 19 color adjustments, distortions and selected layer effects into editable vector copies. Preview warps and adjust curve precision.",
+      "author": "JiriKrblich",
+      "version": "1.2.0",
+      "category": "Color",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/vectorize-effects.jpg",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/vectorize-effects.js"
+    },
+    {
+      "id": "pdf-review-import",
+      "name": "PDF Review Import",
+      "description": "Import PDF comments, filter and track feedback on pages and artboards, and carry statuses across PDF revisions.",
+      "author": "JiriKrblich",
+      "version": "1.1.1",
+      "category": "Layout",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/pdf-review-import.jpg",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/pdf-review-import.js"
+    },
+    {
+      "id": "paper-cut",
+      "name": "Paper Cut",
+      "description": "Trace transparency with irregular straight cuts and add editable paper and a shadow behind your object. Also generates layered paper landscapes and contours.",
+      "author": "JiriKrblich",
+      "version": "1.2.0",
+      "category": "Generator",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/paper-cut.jpg",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/paper-cut.js"
+    },
+    {
+      "id": "risograph",
+      "name": "Risograph",
+      "description": "Simulate layered ink printing with custom color separations, overprint, mixed screening, paper texture and aligned plate export.",
+      "author": "JiriKrblich",
+      "version": "2.0.0",
+      "category": "Generator",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/risograph.jpg",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/risograph.js"
     }
   ]
 }
