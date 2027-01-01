@@ -1,6 +1,6 @@
 {
   "repository": "Affinity Community Scripts",
-  "last_updated": "2026-12-31",
+  "last_updated": "2027-01-01",
   "scripts": [
     {
       "id": "markdown_import_to_text_frame",
@@ -2289,6 +2289,17 @@
       "category": "Generator",
       "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/risograph.jpg",
       "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/risograph.js"
+    },
+    {
+      "id": "custom-layer-tag-colour",
+      "name": "Custom Layer Tag Colour",
+      "description": "Applies any tag colour to selected layers using seven presets or a custom colour picker, with an option to remove tags. Changes apply immediately; OK keeps them and Cancel restores each original tag. Trying colours may add undo steps. Tested by the author on Affinity 3.3.4.",
+      "author": "Peter",
+      "email": "p.westerbeeke@gmail.com",
+      "version": "1.0.0",
+      "category": "Layer",
+      "image": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/previews/custom-layer-tag-colour.jpg",
+      "download_url": "https://raw.githubusercontent.com/JiriKrblich/Affinity-Community-Scripts/main/scripts/custom-layer-tag-colour.js"
     }
   ]
 }
